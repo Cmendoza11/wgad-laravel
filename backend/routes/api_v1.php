@@ -27,8 +27,9 @@ Route::middleware(['auth:api', 'active'])->group(function () {
     });
 
     Route::apiResource('proposals', ProposalController::class)->only(['index', 'show', 'store', 'destroy']);
-    // PUT replaces the whole proposal (our own method name: replace)
+    // PUT replaces the whole proposal (our own method name: replace); PATCH changes only the fields sent
     Route::put('proposals/{proposal}', [ProposalController::class, 'replace'])->name('proposals.replace');
+    Route::patch('proposals/{proposal}', [ProposalController::class, 'update'])->name('proposals.update');
 
     // Proponents are read only: list and show
     Route::apiResource('proponents', ProponentsController::class)->only(['index', 'show']);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Filters\V1\ProposalFilter;
 use App\Http\Requests\Api\V1\ReplaceProposalRequest;
 use App\Http\Requests\Api\V1\StoreProposalRequest;
+use App\Http\Requests\Api\V1\UpdateProposalRequest;
 use App\Http\Resources\V1\ProposalResource;
 use App\Models\Proposal;
 use App\Services\Gad\ProposalSubmission;
@@ -67,6 +68,26 @@ class ProposalController extends APIController
         $proposal->update([...$request->mappedAttributes(), ...$submission->storeDocument($request->file('file'))]);
         Storage::disk('local')->delete($previousFile);
         Audit::log('proposal_replaced', "Proposal '{$proposal->title}' replaced through the API", $proposal);
+
+        return new ProposalResource($proposal);
+    }
+
+    /**
+     * PATCH /api/v1/proposals/{proposal}: changes only the fields that were sent (UpdateProposalRequest).
+     */
+    public function update(UpdateProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource
+    {
+        $previousFile = $proposal->file_path;
+        $changes = $request->mappedAttributes();
+        if ($request->hasFile('file')) {
+            $changes += $submission->storeDocument($request->file('file'));
+        }
+
+        $proposal->update($changes);
+        if ($proposal->wasChanged('file_path')) {
+            Storage::disk('local')->delete($previousFile);
+        }
+        Audit::log('proposal_updated', "Proposal '{$proposal->title}' updated through the API (".implode(', ', array_keys($changes)).')', $proposal);
 
         return new ProposalResource($proposal);
     }

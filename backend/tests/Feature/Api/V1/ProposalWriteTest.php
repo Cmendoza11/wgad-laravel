@@ -145,6 +145,47 @@ class ProposalWriteTest extends TestCase
         }
     }
 
+    public function test_patch_changes_only_the_fields_sent()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id, 'title' => 'Draft', 'budget' => 1000, 'office_id' => $this->office->id]);
+
+        $this->actingAs($this->sender, 'api')
+            ->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['budget' => 2500.5]]])
+            ->assertOk()
+            ->assertJsonPath('data.attributes.title', 'Draft')
+            ->assertJsonPath('data.attributes.budget', 2500.5)
+            ->assertJsonPath('data.relationships.office.data.id', $this->office->id);
+
+        $this->actingAs($this->sender, 'api')
+            ->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => '']]])
+            ->assertJsonValidationErrors('data.attributes.title');
+    }
+
+    public function test_patch_can_swap_the_document()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
+        Storage::disk('local')->put($proposal->file_path, 'old');
+
+        $this->actingAs($this->sender, 'api')
+            ->post("/api/v1/proposals/{$proposal->id}", ['_method' => 'PATCH', 'data' => ['type' => 'proposal'], 'file' => $this->docxUpload('v2.docx')], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.attributes.originalFilename', 'v2.docx');
+
+        Storage::disk('local')->assertMissing($proposal->file_path);
+    }
+
+    public function test_patch_is_only_allowed_on_your_own_pending_proposal()
+    {
+        $graded = Proposal::factory()->finished(User::factory()->scorer()->create())->create(['sender_id' => $this->sender->id]);
+        $someoneElses = Proposal::factory()->create();
+
+        $this->actingAs($this->sender, 'api')->patchJson("/api/v1/proposals/{$graded->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
+        $this->actingAs($this->sender, 'api')->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create(), 'api')
+            ->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'Fixed by admin']]])
+            ->assertOk();
+    }
+
     public function test_delete_rules()
     {
         $scorer = User::factory()->scorer()->create();
