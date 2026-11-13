@@ -18,14 +18,14 @@ class ProponentsTest extends TestCase
         Proposal::factory()->create();
         User::factory()->sender()->create(); // no proposals: never a proponent
 
-        $this->actingAs($scorer, 'api')->getJson('/api/v1/proponents')
+        $this->actingAsApi($scorer)->getJson('/api/v1/proponents')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $assigned->sender_id)
             ->assertJsonPath('data.0.type', 'user')
             ->assertJsonStructure(['data' => [['attributes' => ['name', 'email', 'createdAt']]], 'meta']);
 
-        $this->actingAs(User::factory()->admin()->create(), 'api')->getJson('/api/v1/proponents')->assertJsonCount(2, 'data');
+        $this->actingAsApi(User::factory()->admin()->create())->getJson('/api/v1/proponents')->assertJsonCount(2, 'data');
     }
 
     public function test_show_hides_proponents_outside_the_visible_set()
@@ -34,10 +34,10 @@ class ProponentsTest extends TestCase
         Proposal::factory()->create(['sender_id' => $sender->id]);
         $stranger = Proposal::factory()->create()->sender_id;
 
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proponents/{$sender->id}")
+        $this->actingAsApi($sender)->getJson("/api/v1/proponents/{$sender->id}")
             ->assertOk()
             ->assertJsonPath('data.links.self', route('api.v1.proponents.show', $sender->id));
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proponents/{$stranger}")->assertNotFound();
+        $this->actingAsApi($sender)->getJson("/api/v1/proponents/{$stranger}")->assertNotFound();
     }
 
     public function test_account_dates_only_appear_on_the_proponents_endpoints()
@@ -45,9 +45,9 @@ class ProponentsTest extends TestCase
         $sender = User::factory()->sender()->create();
         $proposal = Proposal::factory()->create(['sender_id' => $sender->id]);
 
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proponents/{$sender->id}")->assertJsonStructure(['data' => ['attributes' => ['createdAt']]]);
-        $this->actingAs($sender, 'api')->getJson('/api/v1/auth/me')->assertJsonMissingPath('data.attributes');
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}")
+        $this->actingAsApi($sender)->getJson("/api/v1/proponents/{$sender->id}")->assertJsonStructure(['data' => ['attributes' => ['createdAt']]]);
+        $this->actingAsApi($sender)->getJson('/api/v1/auth/me')->assertJsonMissingPath('data.attributes');
+        $this->actingAsApi($sender)->getJson("/api/v1/proposals/{$proposal->id}")
             ->assertJsonPath('data.relationships.proponent.links.self', route('api.v1.proponents.show', $sender->id));
     }
 
@@ -56,7 +56,7 @@ class ProponentsTest extends TestCase
         $sender = User::factory()->sender()->create();
         $proposal = Proposal::factory()->create(['sender_id' => $sender->id, 'scoring_notes' => 'Needs sex-disaggregated data.']);
 
-        $this->actingAs($sender, 'api')->getJson('/api/v1/proposals')->assertJsonMissingPath('data.0.attributes.scoringNotes');
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}")->assertJsonPath('data.attributes.scoringNotes', 'Needs sex-disaggregated data.');
+        $this->actingAsApi($sender)->getJson('/api/v1/proposals')->assertJsonMissingPath('data.0.attributes.scoringNotes');
+        $this->actingAsApi($sender)->getJson("/api/v1/proposals/{$proposal->id}")->assertJsonPath('data.attributes.scoringNotes', 'Needs sex-disaggregated data.');
     }
 }

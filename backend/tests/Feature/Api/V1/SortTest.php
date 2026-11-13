@@ -25,7 +25,7 @@ class SortTest extends TestCase
      */
     private function titles(string $query): array
     {
-        return collect($this->actingAs($this->admin, 'api')->getJson('/api/v1/proposals?'.$query)->assertOk()->json('data'))
+        return collect($this->actingAsApi($this->admin)->getJson('/api/v1/proposals?'.$query)->assertOk()->json('data'))
             ->pluck('attributes.title')->all();
     }
 
@@ -58,7 +58,7 @@ class SortTest extends TestCase
             Proposal::factory()->create(['sender_id' => User::factory()->sender()->create(['name' => $name])->id]);
         }
 
-        $names = collect($this->actingAs($this->admin, 'api')->getJson('/api/v1/proponents?name=*cruz*&sort=-name')->assertOk()->json('data'))
+        $names = collect($this->actingAsApi($this->admin)->getJson('/api/v1/proponents?name=*cruz*&sort=-name')->assertOk()->json('data'))
             ->pluck('attributes.name')->all();
 
         $this->assertSame(['Cruz, Ben', 'Cruz, Ana'], $names);

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Role;
 use App\Http\Filters\V1\QueryFilter;
+use App\Permissions\V1\Abilities;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
+use Throwable;
 
 class User extends Authenticatable implements JWTSubject
 {
@@ -85,13 +88,31 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /**
-     * Extra claims in the JWT payload. Anyone can read a JWT, so never put secrets here.
+     * Extra claims in the JWT payload: the user's API abilities, written in at every login. Anyone can read a JWT,
+     * so never put secrets here.
      *
      * @return array<string, mixed>
      */
     public function getJWTCustomClaims(): array
     {
-        return [];
+        return [
+            'abilities' => Abilities::getAbilities($this),
+        ];
+    }
+
+    /**
+     * Whether the JWT sent with this request carries $ability (e.g. 'proposal:update'). Without a readable token,
+     * such as in a web session, the answer is no.
+     */
+    public function tokenCan(string $ability): bool
+    {
+        try {
+            $abilities = Auth::guard('api')->payload()->get('abilities') ?? [];
+        } catch (Throwable) {
+            return false;
+        }
+
+        return in_array($ability, (array) $abilities, true);
     }
 
     public function hasRole(Role ...$roles): bool

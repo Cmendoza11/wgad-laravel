@@ -29,7 +29,7 @@ class ProposalIndexTest extends TestCase
         $assigned = Proposal::factory()->grading($scorer)->create();
         $other = Proposal::factory()->create();
 
-        $ids = fn (User $user) => collect($this->actingAs($user, 'api')->getJson('/api/v1/proposals')->assertOk()->json('data'))
+        $ids = fn (User $user) => collect($this->actingAsApi($user)->getJson('/api/v1/proposals')->assertOk()->json('data'))
             ->pluck('id')->sort()->values()->all();
 
         $this->assertSame([$own->id], $ids($sender));
@@ -42,13 +42,13 @@ class ProposalIndexTest extends TestCase
         Proposal::factory(20)->create();
         $admin = User::factory()->admin()->create();
 
-        $this->actingAs($admin, 'api')->getJson('/api/v1/proposals')
+        $this->actingAsApi($admin)->getJson('/api/v1/proposals')
             ->assertOk()
             ->assertJsonCount(15, 'data')
             ->assertJsonPath('meta.total', 20)
             ->assertJsonStructure(['data', 'links' => ['first', 'last', 'prev', 'next'], 'meta' => ['current_page', 'last_page', 'per_page']]);
 
-        $this->actingAs($admin, 'api')->getJson('/api/v1/proposals?page=2')->assertJsonCount(5, 'data');
+        $this->actingAsApi($admin)->getJson('/api/v1/proposals?page=2')->assertJsonCount(5, 'data');
     }
 
     public function test_a_proposal_has_a_json_api_style_payload_without_storage_paths()
@@ -56,7 +56,7 @@ class ProposalIndexTest extends TestCase
         $sender = User::factory()->sender()->create();
         $proposal = Proposal::factory()->create(['sender_id' => $sender->id, 'title' => 'Women in Agriculture']);
 
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}")
+        $this->actingAsApi($sender)->getJson("/api/v1/proposals/{$proposal->id}")
             ->assertOk()
             ->assertJsonPath('data.type', 'proposal')
             ->assertJsonPath('data.id', $proposal->id)
@@ -73,7 +73,7 @@ class ProposalIndexTest extends TestCase
         $sender = User::factory()->sender()->create();
         $theirs = Proposal::factory()->create();
 
-        $this->actingAs($sender, 'api')->getJson('/api/v1/proposals/9999')->assertNotFound();
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proposals/{$theirs->id}")->assertForbidden();
+        $this->actingAsApi($sender)->getJson('/api/v1/proposals/9999')->assertNotFound();
+        $this->actingAsApi($sender)->getJson("/api/v1/proposals/{$theirs->id}")->assertForbidden();
     }
 }

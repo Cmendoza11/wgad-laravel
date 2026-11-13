@@ -45,7 +45,7 @@ class ProposalWriteTest extends TestCase
 
     public function test_a_proponent_submits_a_proposal_with_its_document()
     {
-        $response = $this->actingAs($this->sender, 'api')
+        $response = $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $this->body() + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('data.type', 'proposal')
@@ -61,12 +61,12 @@ class ProposalWriteTest extends TestCase
 
     public function test_invalid_bodies_are_rejected_with_422()
     {
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->postJson('/api/v1/proposals', ['data' => ['attributes' => ['title' => '', 'budget' => -5]]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['data.attributes.title', 'data.attributes.budget', 'data.relationships.office.data.id', 'file']);
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $this->body([], ['office' => ['data' => ['id' => 9999]]]) + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertJsonValidationErrors(['data.relationships.office.data.id' => 'active college or office']);
     }
@@ -76,14 +76,14 @@ class ProposalWriteTest extends TestCase
         $other = User::factory()->sender()->create();
         $onBehalf = $this->body([], ['proponent' => ['data' => ['id' => $other->id]]]);
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertForbidden();
-        $this->actingAs(User::factory()->scorer()->create(), 'api')
+        $this->actingAsApi(User::factory()->scorer()->create())
             ->post('/api/v1/proposals', $this->body() + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertForbidden();
 
-        $this->actingAs(User::factory()->admin()->create(), 'api')
+        $this->actingAsApi(User::factory()->admin()->create())
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('data.relationships.proponent.data.id', $other->id);
@@ -93,13 +93,13 @@ class ProposalWriteTest extends TestCase
     {
         $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
 
-        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$proposal->id}")
+        $this->actingAsApi($this->sender)->deleteJson("/api/v1/proposals/{$proposal->id}")
             ->assertOk()
             ->assertExactJson(['data' => null, 'message' => 'Proposal successfully deleted', 'status' => 200]);
 
         $this->assertSoftDeleted($proposal);
-        $this->actingAs($this->sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
-        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
+        $this->actingAsApi($this->sender)->getJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
+        $this->actingAsApi($this->sender)->deleteJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
     }
 
     public function test_put_replaces_the_whole_proposal_including_its_document()
@@ -108,7 +108,7 @@ class ProposalWriteTest extends TestCase
         Storage::disk('local')->put($proposal->file_path, 'old document');
         $newOffice = Office::factory()->create();
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->post("/api/v1/proposals/{$proposal->id}", [
                 '_method' => 'PUT',
                 ...$this->body(['title' => 'Final Title', 'budget' => 75000], ['office' => ['data' => ['id' => $newOffice->id]]]),
@@ -127,7 +127,7 @@ class ProposalWriteTest extends TestCase
     {
         $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->putJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => 'Only the title']]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['data.attributes.budget', 'data.relationships.office.data.id', 'file']);
@@ -139,7 +139,7 @@ class ProposalWriteTest extends TestCase
         $someoneElses = Proposal::factory()->create();
 
         foreach ([$graded, $someoneElses] as $proposal) {
-            $this->actingAs($this->sender, 'api')
+            $this->actingAsApi($this->sender)
                 ->post("/api/v1/proposals/{$proposal->id}", ['_method' => 'PUT', ...$this->body(), 'file' => $this->docxUpload()], ['Accept' => 'application/json'])
                 ->assertForbidden();
         }
@@ -149,14 +149,14 @@ class ProposalWriteTest extends TestCase
     {
         $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id, 'title' => 'Draft', 'budget' => 1000, 'office_id' => $this->office->id]);
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['budget' => 2500.5]]])
             ->assertOk()
             ->assertJsonPath('data.attributes.title', 'Draft')
             ->assertJsonPath('data.attributes.budget', 2500.5)
             ->assertJsonPath('data.relationships.office.data.id', $this->office->id);
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => '']]])
             ->assertJsonValidationErrors('data.attributes.title');
     }
@@ -166,7 +166,7 @@ class ProposalWriteTest extends TestCase
         $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
         Storage::disk('local')->put($proposal->file_path, 'old');
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->post("/api/v1/proposals/{$proposal->id}", ['_method' => 'PATCH', 'data' => ['type' => 'proposal'], 'file' => $this->docxUpload('v2.docx')], ['Accept' => 'application/json'])
             ->assertOk()
             ->assertJsonPath('data.attributes.originalFilename', 'v2.docx');
@@ -179,9 +179,9 @@ class ProposalWriteTest extends TestCase
         $graded = Proposal::factory()->finished(User::factory()->scorer()->create())->create(['sender_id' => $this->sender->id]);
         $someoneElses = Proposal::factory()->create();
 
-        $this->actingAs($this->sender, 'api')->patchJson("/api/v1/proposals/{$graded->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
-        $this->actingAs($this->sender, 'api')->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
-        $this->actingAs(User::factory()->admin()->create(), 'api')
+        $this->actingAsApi($this->sender)->patchJson("/api/v1/proposals/{$graded->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
+        $this->actingAsApi($this->sender)->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'X']]])->assertForbidden();
+        $this->actingAsApi(User::factory()->admin()->create())
             ->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'Fixed by admin']]])
             ->assertOk();
     }
@@ -190,7 +190,7 @@ class ProposalWriteTest extends TestCase
     {
         $someoneElses = Proposal::factory()->create();
 
-        $this->actingAs($this->sender, 'api')
+        $this->actingAsApi($this->sender)
             ->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'Hacked']]])
             ->assertForbidden()
             ->assertExactJson(['message' => 'You are not authorized to update that resource.', 'status' => 403]);
@@ -205,11 +205,11 @@ class ProposalWriteTest extends TestCase
         $grading = Proposal::factory()->grading($scorer)->create(['sender_id' => $this->sender->id]);
         $someoneElses = Proposal::factory()->create();
 
-        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
-        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$someoneElses->id}")->assertForbidden();
-        $this->actingAs($scorer, 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
+        $this->actingAsApi($this->sender)->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
+        $this->actingAsApi($this->sender)->deleteJson("/api/v1/proposals/{$someoneElses->id}")->assertForbidden();
+        $this->actingAsApi($scorer)->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
 
-        $this->actingAs(User::factory()->admin()->create(), 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertOk();
+        $this->actingAsApi(User::factory()->admin()->create())->deleteJson("/api/v1/proposals/{$grading->id}")->assertOk();
         $this->assertSoftDeleted($grading);
     }
 }

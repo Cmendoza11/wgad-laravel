@@ -18,13 +18,13 @@ class IncludeTest extends TestCase
         $office = Office::factory()->create();
         $proposal = Proposal::factory()->create(['sender_id' => $sender->id, 'office_id' => $office->id]);
 
-        $this->actingAs($sender, 'api')->getJson('/api/v1/proposals')->assertJsonMissingPath('data.0.includes');
+        $this->actingAsApi($sender)->getJson('/api/v1/proposals')->assertJsonMissingPath('data.0.includes');
 
-        $this->actingAs($sender, 'api')->getJson('/api/v1/proposals?include=proponent')
+        $this->actingAsApi($sender)->getJson('/api/v1/proposals?include=proponent')
             ->assertJsonPath('data.0.includes.proponent.attributes.name', 'Ana Cruz')
             ->assertJsonMissingPath('data.0.includes.office');
 
-        $this->actingAs($sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}?include=proponent,office,unknown")
+        $this->actingAsApi($sender)->getJson("/api/v1/proposals/{$proposal->id}?include=proponent,office,unknown")
             ->assertJsonPath('data.includes.proponent.id', $sender->id)
             ->assertJsonPath('data.includes.office.attributes.code', $office->code);
     }
@@ -36,7 +36,7 @@ class IncludeTest extends TestCase
         $assigned = Proposal::factory()->grading($scorer)->create(['sender_id' => $sender->id]);
         Proposal::factory()->create(['sender_id' => $sender->id]); // same proponent, not assigned to this scorer
 
-        $this->actingAs($scorer, 'api')->getJson("/api/v1/proponents/{$sender->id}?include=proposals")
+        $this->actingAsApi($scorer)->getJson("/api/v1/proponents/{$sender->id}?include=proposals")
             ->assertOk()
             ->assertJsonCount(1, 'data.includes')
             ->assertJsonPath('data.includes.0.id', $assigned->id);

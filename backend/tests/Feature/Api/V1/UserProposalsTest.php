@@ -20,7 +20,7 @@ class UserProposalsTest extends TestCase
         $finished = Proposal::factory()->finished($scorer)->create(['sender_id' => $sender->id]);
         Proposal::factory()->create();
 
-        $ids = fn (string $query = '') => collect($this->actingAs($admin, 'api')->getJson("/api/v1/users/{$sender->id}/proposals{$query}")->assertOk()->json('data'))
+        $ids = fn (string $query = '') => collect($this->actingAsApi($admin)->getJson("/api/v1/users/{$sender->id}/proposals{$query}")->assertOk()->json('data'))
             ->pluck('id')->sort()->values()->all();
 
         $this->assertSame([$pending->id, $finished->id], $ids());
@@ -35,10 +35,10 @@ class UserProposalsTest extends TestCase
         Proposal::factory()->create(['sender_id' => $sender->id]);
         $stranger = Proposal::factory()->create()->sender_id;
 
-        $this->actingAs($scorer, 'api')->getJson("/api/v1/users/{$sender->id}/proposals")
+        $this->actingAsApi($scorer)->getJson("/api/v1/users/{$sender->id}/proposals")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $assigned->id);
-        $this->actingAs($scorer, 'api')->getJson("/api/v1/users/{$stranger}/proposals")->assertNotFound();
+        $this->actingAsApi($scorer)->getJson("/api/v1/users/{$stranger}/proposals")->assertNotFound();
     }
 }

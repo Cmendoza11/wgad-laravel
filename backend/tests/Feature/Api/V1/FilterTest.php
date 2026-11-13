@@ -25,7 +25,7 @@ class FilterTest extends TestCase
      */
     private function ids(string $query): array
     {
-        return collect($this->actingAs($this->admin, 'api')->getJson('/api/v1/proposals?'.$query)->assertOk()->json('data'))
+        return collect($this->actingAsApi($this->admin)->getJson('/api/v1/proposals?'.$query)->assertOk()->json('data'))
             ->pluck('id')->sort()->values()->all();
     }
 
@@ -67,7 +67,7 @@ class FilterTest extends TestCase
         $own = Proposal::factory()->create(['sender_id' => $sender->id, 'title' => 'Mine']);
         Proposal::factory()->create(['title' => 'Mine too?']);
 
-        $ids = collect($this->actingAs($sender, 'api')->getJson('/api/v1/proposals?title=*Mine*')->json('data'))->pluck('id')->all();
+        $ids = collect($this->actingAsApi($sender)->getJson('/api/v1/proposals?title=*Mine*')->json('data'))->pluck('id')->all();
 
         $this->assertSame([$own->id], $ids);
     }
