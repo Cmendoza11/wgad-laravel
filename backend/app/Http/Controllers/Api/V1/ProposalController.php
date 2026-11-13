@@ -7,6 +7,8 @@ use App\Http\Requests\Api\V1\StoreProposalRequest;
 use App\Http\Resources\V1\ProposalResource;
 use App\Models\Proposal;
 use App\Services\Gad\ProposalSubmission;
+use App\Support\Audit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
@@ -50,5 +52,22 @@ class ProposalController extends APIController
         $proposal = $submission->submit($request->proponent(), $request->mappedAttributes(), $request->file('file'), $request->user());
 
         return new ProposalResource($proposal);
+    }
+
+    /**
+     * DELETE /api/v1/proposals/{proposal}: an administrator archives any proposal; a proponent may withdraw their own
+     * until a scorer is assigned. It is a soft delete, so the audit trail keeps its link. A second DELETE finds
+     * nothing and answers 404 (DELETE is idempotent).
+     */
+    public function destroy(Request $request, Proposal $proposal): JsonResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            Gate::authorize('withdraw', $proposal);
+        }
+
+        $proposal->delete();
+        Audit::log('proposal_archived', "Proposal '{$proposal->title}' deleted through the API", $proposal);
+
+        return $this->ok('Proposal successfully deleted');
     }
 }

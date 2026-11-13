@@ -26,7 +26,7 @@ Route::middleware(['auth:api', 'active'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     });
 
-    Route::apiResource('proposals', ProposalController::class)->only(['index', 'show', 'store']);
+    Route::apiResource('proposals', ProposalController::class)->only(['index', 'show', 'store', 'destroy']);
 
     // Proponents are read only: list and show
     Route::apiResource('proponents', ProponentsController::class)->only(['index', 'show']);

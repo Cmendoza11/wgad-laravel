@@ -88,4 +88,31 @@ class ProposalWriteTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.relationships.proponent.data.id', $other->id);
     }
+
+    public function test_a_proponent_withdraws_their_pending_proposal_and_a_second_delete_is_404()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
+
+        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$proposal->id}")
+            ->assertOk()
+            ->assertExactJson(['data' => null, 'message' => 'Proposal successfully deleted', 'status' => 200]);
+
+        $this->assertSoftDeleted($proposal);
+        $this->actingAs($this->sender, 'api')->getJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
+        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
+    }
+
+    public function test_delete_rules()
+    {
+        $scorer = User::factory()->scorer()->create();
+        $grading = Proposal::factory()->grading($scorer)->create(['sender_id' => $this->sender->id]);
+        $someoneElses = Proposal::factory()->create();
+
+        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
+        $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$someoneElses->id}")->assertForbidden();
+        $this->actingAs($scorer, 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create(), 'api')->deleteJson("/api/v1/proposals/{$grading->id}")->assertOk();
+        $this->assertSoftDeleted($grading);
+    }
 }
