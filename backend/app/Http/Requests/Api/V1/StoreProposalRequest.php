@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Models\User;
 use App\Permissions\V1\Abilities;
 use App\Services\Gad\ProposalSubmission;
 use Illuminate\Validation\Rule;
@@ -17,6 +18,21 @@ class StoreProposalRequest extends BaseProposalRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * On POST /users/{user}/proposals the proponent comes from the URL: copy it into the body, so the same rules
+     * (and the same "only yourself" restriction) apply to both URLs.
+     */
+    protected function prepareForValidation(): void
+    {
+        $user = $this->route('user');
+
+        if ($this->routeIs('api.v1.users.proposals.store') && $user instanceof User) {
+            $this->merge(['data' => array_replace_recursive((array) $this->input('data', []), [
+                'relationships' => ['proponent' => ['data' => ['id' => $user->id]]],
+            ])]);
+        }
     }
 
     /**

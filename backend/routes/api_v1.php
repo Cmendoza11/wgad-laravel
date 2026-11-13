@@ -34,6 +34,8 @@ Route::middleware(['auth:api', 'active'])->group(function () {
     // Proponents are read only: list and show
     Route::apiResource('proponents', ProponentsController::class)->only(['index', 'show']);
 
-    // The proposals of one user: GET /users/{user}/proposals
-    Route::apiResource('users.proposals', UserProposalsController::class)->only(['index']);
+    // The proposals of one user: /users/{user}/proposals, with the same write operations as /proposals
+    Route::apiResource('users.proposals', UserProposalsController::class)->only(['index', 'store', 'destroy']);
+    Route::put('users/{user}/proposals/{proposal}', [UserProposalsController::class, 'replace'])->name('users.proposals.replace');
+    Route::patch('users/{user}/proposals/{proposal}', [UserProposalsController::class, 'update'])->name('users.proposals.update');
 });
