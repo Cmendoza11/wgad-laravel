@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Filters\V1\ProposalFilter;
+use App\Http\Requests\Api\V1\StoreProposalRequest;
 use App\Http\Resources\V1\ProposalResource;
 use App\Models\Proposal;
+use App\Services\Gad\ProposalSubmission;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
@@ -37,5 +39,16 @@ class ProposalController extends APIController
         $includes = array_filter(ProposalFilter::INCLUDES, fn (string $name) => $this->include($name), ARRAY_FILTER_USE_KEY);
 
         return new ProposalResource($proposal->load(array_values($includes)));
+    }
+
+    /**
+     * POST /api/v1/proposals: validated by StoreProposalRequest, then submitted like a web submission (stored on the
+     * private disk, audited, administrators notified). Answers 201 Created with the new proposal.
+     */
+    public function store(StoreProposalRequest $request, ProposalSubmission $submission): ProposalResource
+    {
+        $proposal = $submission->submit($request->proponent(), $request->mappedAttributes(), $request->file('file'), $request->user());
+
+        return new ProposalResource($proposal);
     }
 }

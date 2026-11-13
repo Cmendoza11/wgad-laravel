@@ -3,28 +3,20 @@
 namespace App\Http\Controllers\Sender;
 
 use App\Enums\ProposalStatus;
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\Proposal;
-use App\Models\User;
-use App\Notifications\WorkflowNotification;
-use App\Rules\ValidDocx;
 use App\Services\Gad\ProposalReviser;
+use App\Services\Gad\ProposalSubmission;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class ProposalController extends Controller
 {
-    private const MAX_BUDGET = 999999999999.99;
-
     public function index(Request $request): JsonResponse
     {
         $proposals = $request->user()->submittedProposals()
@@ -49,39 +41,20 @@ class ProposalController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, ProposalSubmission $submission): JsonResponse
     {
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'office_id' => ['required', Rule::exists('offices', 'id')->where('is_active', true)],
-            'budget' => ['required', 'numeric', 'min:0', 'max:'.self::MAX_BUDGET],
-            'file' => $this->fileRules(),
+            'budget' => ['required', 'numeric', 'min:0', 'max:'.ProposalSubmission::MAX_BUDGET],
+            'file' => ['required', ...ProposalSubmission::fileRules()],
         ], [
-            ...$this->fileMessages(),
+            'file.mimes' => ProposalSubmission::fileTypeMessage(),
             'office_id.required' => 'Select the college or office this proposal is filed under.',
             'office_id.exists' => 'Select an active college or office.',
         ]);
 
-        $proposal = $request->user()->submittedProposals()->create([
-            'title' => $validated['title'],
-            'office_id' => $validated['office_id'],
-            'budget' => round((float) $validated['budget'], 2),
-            'status' => ProposalStatus::Pending,
-            'submitted_at' => now(),
-            ...$this->storeDocument($validated['file']),
-        ]);
-
-        Audit::log('proposal_submitted', "Proposal '{$proposal->title}' submitted", $proposal);
-
-        Notification::send(
-            User::where('role', Role::Admin)->where('is_active', true)->get(),
-            new WorkflowNotification(
-                'New proposal submitted',
-                "{$request->user()->name} submitted '{$proposal->title}'. Assign a scorer to begin grading.",
-                $proposal,
-                '/admin/proposals?status=pending',
-            ),
-        );
+        $submission->submit($request->user(), $validated, $validated['file']);
 
         return response()->json(['message' => 'Proposal submitted. You will be notified once it has been scored.']);
     }
@@ -89,17 +62,17 @@ class ProposalController extends Controller
     /**
      * Submit a revised document for a returned proposal; the returned evaluation is kept in its history.
      */
-    public function revise(Request $request, Proposal $proposal, ProposalReviser $reviser): JsonResponse
+    public function revise(Request $request, Proposal $proposal, ProposalReviser $reviser, ProposalSubmission $submission): JsonResponse
     {
         Gate::authorize('revise', $proposal);
 
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'budget' => ['sometimes', 'required', 'numeric', 'min:0', 'max:'.self::MAX_BUDGET],
-            'file' => $this->fileRules(),
-        ], $this->fileMessages());
+            'budget' => ['sometimes', 'required', 'numeric', 'min:0', 'max:'.ProposalSubmission::MAX_BUDGET],
+            'file' => ['required', ...ProposalSubmission::fileRules()],
+        ], ['file.mimes' => ProposalSubmission::fileTypeMessage()]);
 
-        $reviser->resubmit($proposal, $this->storeDocument($validated['file']), Arr::only($validated, ['title', 'budget']), $request->user());
+        $reviser->resubmit($proposal, $submission->storeDocument($validated['file']), Arr::only($validated, ['title', 'budget']), $request->user());
 
         return response()->json([
             'message' => "Revision {$proposal->revision} submitted. You will be notified once it has been scored again.",
@@ -117,41 +90,5 @@ class ProposalController extends Controller
         Audit::log('proposal_withdrawn', "Proposal '{$proposal->title}' withdrawn by the proponent", $proposal);
 
         return response()->json(['message' => "'{$proposal->title}' was withdrawn."]);
-    }
-
-    /**
-     * .docx only: the AI scorer and the section viewer need the document's text.
-     *
-     * @return list<mixed>
-     */
-    private function fileRules(): array
-    {
-        return ['required', 'file', 'mimes:docx', 'max:'.config('wgad.max_upload_kb'), new ValidDocx];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function fileMessages(): array
-    {
-        return [
-            'file.mimes' => 'Only Word .docx files are accepted. Save PDF or .doc files as .docx first.',
-        ];
-    }
-
-    /**
-     * Store an uploaded proposal on the private disk under a random name.
-     *
-     * @return array{file_path: string, original_filename: string, mime_type: string, file_size: int}
-     */
-    private function storeDocument(UploadedFile $file): array
-    {
-        return [
-            'file_path' => $file->store('proposals/'.now()->format('Y/m'), 'local'),
-            // Browsers may send a full path; keep only the name, short enough for the column.
-            'original_filename' => Str::limit(basename(str_replace('\\', '/', $file->getClientOriginalName())), 200, ''),
-            'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
-            'file_size' => (int) $file->getSize(),
-        ];
     }
 }
