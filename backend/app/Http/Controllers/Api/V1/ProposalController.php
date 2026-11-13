@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Filters\V1\ProposalFilter;
 use App\Http\Resources\V1\ProposalResource;
 use App\Models\Proposal;
 use Illuminate\Http\Request;
@@ -15,17 +16,13 @@ use Illuminate\Support\Facades\Gate;
 class ProposalController extends APIController
 {
     /**
-     * Relationships a client may load with ?include=... (the API name => the model relationship).
+     * GET /api/v1/proposals: the proposals the signed-in user may see, 15 per page (?page=2 for the next page),
+     * narrowed by the filters in the URL (?status=finished&title=*women*&include=proponent ...).
      */
-    private const INCLUDES = ['proponent' => 'sender', 'office' => 'office', 'scorer' => 'scorer'];
-
-    /**
-     * GET /api/v1/proposals: the proposals the signed-in user may see, 15 per page (?page=2 for the next page).
-     */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, ProposalFilter $filters): AnonymousResourceCollection
     {
         return ProposalResource::collection(
-            Proposal::visibleTo($request->user())->with($this->requestedIncludes())->latest('id')->paginate()
+            Proposal::visibleTo($request->user())->filter($filters)->latest('id')->paginate()
         );
     }
 
@@ -37,16 +34,8 @@ class ProposalController extends APIController
     {
         Gate::authorize('view', $proposal);
 
-        return new ProposalResource($proposal->load($this->requestedIncludes()));
-    }
+        $includes = array_filter(ProposalFilter::INCLUDES, fn (string $name) => $this->include($name), ARRAY_FILTER_USE_KEY);
 
-    /**
-     * Eager load in one extra query per relationship, instead of one query per proposal (the N+1 problem).
-     *
-     * @return list<string>
-     */
-    private function requestedIncludes(): array
-    {
-        return array_values(array_filter(self::INCLUDES, fn (string $name) => $this->include($name), ARRAY_FILTER_USE_KEY));
+        return new ProposalResource($proposal->load(array_values($includes)));
     }
 }

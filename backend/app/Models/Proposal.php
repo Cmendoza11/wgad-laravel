@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\GadRating;
 use App\Enums\ProposalStatus;
+use App\Http\Filters\V1\QueryFilter;
 use Database\Factories\ProposalFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -131,6 +132,16 @@ class Proposal extends Model
     public function latestRevision(): HasOne
     {
         return $this->hasOne(ProposalRevision::class)->latestOfMany('revision');
+    }
+
+    /**
+     * Proposal::filter($filters) applies the filters sent in the URL (?status=..., ?title=*...*).
+     *
+     * @param  Builder<Proposal>  $query
+     */
+    public function scopeFilter(Builder $query, QueryFilter $filters): void
+    {
+        $filters->apply($query);
     }
 
     /**
