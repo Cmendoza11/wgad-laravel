@@ -1,0 +1,41 @@
+# Secrets: never commit environment files or credentials
+.env
+.env.backup
+.env.production
+.env.*.local
+auth.json
+
+# OS and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+
+# Backend (Laravel, ./backend)
+/backend/vendor
+/backend/node_modules
+/backend/public/build
+/backend/public/hot
+/backend/public/storage
+# React production build (npm run build in ./frontend writes it here)
+/backend/public/spa
+/backend/storage/*.key
+/backend/storage/pail
+/backend/bootstrap/ssr
+/backend/.phpunit.cache
+.phpunit.result.cache
+.phpactor.json
+Homestead.json
+Homestead.yaml
+
+# Frontend (React + Vite, ./frontend)
+/frontend/node_modules
+/frontend/dist
+
+# Logs
+npm-debug.log*
+yarn-error.log*

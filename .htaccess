@@ -1,0 +1,6 @@
+# The project folder must never be a web root: it holds backend/.env (APP_KEY, database password), logs, source
+# code and the thesis documents. Laragon's automatic site (wgad-laravel.test) points here, so Apache refuses
+# everything below this folder. Only backend/public re-allows access (its own .htaccess). In production, point the
+# web server's document root straight at backend/public instead.
+Options -Indexes
+Require all denied

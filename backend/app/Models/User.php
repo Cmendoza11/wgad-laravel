@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Role;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable;
+
+    /**
+     * How many previous passwords a new password may not repeat (NotRecentlyUsedPassword).
+     */
+    public const PASSWORD_HISTORY = 5;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'role',
+        'office_id',
+        'is_active',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'privacy_consented_at' => 'datetime',
+            'password' => 'hashed',
+            'role' => Role::class,
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /**
+     * Whenever the password changes (settings page, reset link), keep the replaced hash and forget older ones.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (User $user) {
+            $previousHash = $user->getPrevious()['password'] ?? null;
+            if (! $user->wasChanged('password') || $previousHash === null) {
+                return;
+            }
+
+            $user->passwordHistories()->create(['password' => $previousHash]);
+
+            $keep = $user->passwordHistories()->latest('id')->limit(self::PASSWORD_HISTORY)->pluck('id');
+            $user->passwordHistories()->whereNotIn('id', $keep)->delete();
+        });
+    }
+
+    public function hasRole(Role ...$roles): bool
+    {
+        return in_array($this->role, $roles, true);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === Role::Admin;
+    }
+
+    /**
+     * @return BelongsTo<Office, $this>
+     */
+    public function office(): BelongsTo
+    {
+        return $this->belongsTo(Office::class);
+    }
+
+    /**
+     * @return HasMany<Proposal, $this>
+     */
+    public function submittedProposals(): HasMany
+    {
+        return $this->hasMany(Proposal::class, 'sender_id');
+    }
+
+    /**
+     * @return HasMany<Proposal, $this>
+     */
+    public function assignedProposals(): HasMany
+    {
+        return $this->hasMany(Proposal::class, 'assigned_scorer_id');
+    }
+
+    /**
+     * @return HasMany<PasswordHistory, $this>
+     */
+    public function passwordHistories(): HasMany
+    {
+        return $this->hasMany(PasswordHistory::class);
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     */
+    public function scopeActiveScorers(Builder $query): void
+    {
+        $query->where('role', Role::Scorer)->where('is_active', true);
+    }
+}

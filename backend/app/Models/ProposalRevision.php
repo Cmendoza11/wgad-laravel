@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GadRating;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A returned evaluation of an earlier version of a proposal, kept when the proponent submits a revision.
+ */
+class ProposalRevision extends Model
+{
+    protected $fillable = [
+        'revision',
+        'title',
+        'file_path',
+        'original_filename',
+        'mime_type',
+        'file_size',
+        'budget',
+        'scorer_id',
+        'total_score',
+        'rating',
+        'gad_attribution_percent',
+        'scoring_notes',
+        'graded_excel_path',
+        'item_scores',
+        'submitted_at',
+        'returned_at',
+    ];
+
+    protected $hidden = [
+        'file_path',
+        'graded_excel_path',
+    ];
+
+    protected $appends = [
+        'has_graded_excel',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'revision' => 'integer',
+            'file_size' => 'integer',
+            'budget' => 'float',
+            'total_score' => 'float',
+            'rating' => GadRating::class,
+            'gad_attribution_percent' => 'integer',
+            'item_scores' => 'array',
+            'submitted_at' => 'datetime',
+            'returned_at' => 'datetime',
+        ];
+    }
+
+    public function getHasGradedExcelAttribute(): bool
+    {
+        return $this->graded_excel_path !== null;
+    }
+
+    /**
+     * @return BelongsTo<Proposal, $this>
+     */
+    public function proposal(): BelongsTo
+    {
+        return $this->belongsTo(Proposal::class)->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function scorer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'scorer_id');
+    }
+}

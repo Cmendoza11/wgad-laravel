@@ -1,0 +1,786 @@
+import { Head } from '@/components/head';
+import InputError from '@/components/input-error';
+import { PageState } from '@/components/page-state';
+import { DocumentPanel, type PanelComment } from '@/components/scoring/document-panel';
+import { RatingBadge, StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useFlash } from '@/contexts/flash';
+import { useApi } from '@/hooks/use-api';
+import { useForm } from '@/hooks/use-form';
+import AppLayout from '@/layouts/app-layout';
+import { api, apiUrl, errorMessage } from '@/lib/api';
+import { formatPeso, formatScore } from '@/lib/gad';
+import { cn } from '@/lib/utils';
+import { type AiItem, type AiState, type DocSection, type GadRating, type Proposal } from '@/types';
+import { type AxiosResponse } from 'axios';
+import {
+    AlertTriangle,
+    Bot,
+    Check,
+    CheckCheck,
+    Download,
+    FileText,
+    LoaderCircle,
+    Lock,
+    PauseCircle,
+    RefreshCw,
+    RotateCcw,
+    Send,
+    Sparkles,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+
+interface ScoringQuestion {
+    id: number;
+    item_code: string;
+    parent_code: string | null;
+    category: string;
+    question_text: string;
+    max_score: number;
+    allowed_scores: number[];
+    is_leaf: boolean;
+}
+
+interface Summary {
+    itemScores: Record<number, number | null>;
+    total: number;
+    maxTotal: number;
+    leafCount: number;
+    scoredCount: number;
+    complete: boolean;
+    rating: { label: string; value: GadRating; description: string };
+    /** Share of the budget attributable to GAD for the current total (HGDG). */
+    attributionPercent: number;
+}
+
+type SavedScores = Record<number, { score: number | null; comment: string | null }>;
+
+/** The parts of the page that change while scoring (GET /scoring/{id}/status and every scoring action return them). */
+interface ScoringState {
+    scores: SavedScores;
+    summary: Summary;
+    ai: AiState;
+}
+
+interface ScoringData extends ScoringState {
+    proposal: Proposal;
+    questions: ScoringQuestion[];
+    sections: DocSection[];
+    canScore: boolean;
+}
+
+const POLL_MS = 3000;
+
+const same = (a: number | null | undefined, b: number | null | undefined) =>
+    a !== null && a !== undefined && b !== null && b !== undefined && Math.abs(a - b) < 0.001;
+
+export default function ScoreProposal() {
+    const { id } = useParams();
+    const { data, setData, error, reload } = useApi<ScoringData>(`/scoring/${id}`);
+
+    const applyState = useCallback(
+        (state: ScoringState) => setData((d) => (d ? { ...d, scores: state.scores, summary: state.summary, ai: state.ai } : d)),
+        [setData],
+    );
+
+    if (!data) {
+        return (
+            <AppLayout breadcrumbs={[{ title: 'Scoring', href: '/scoring' }]}>
+                <Head title="Score proposal" />
+                <PageState error={error} onRetry={() => reload()} />
+            </AppLayout>
+        );
+    }
+
+    return <ScoringWorkspace key={data.proposal.id} data={data} applyState={applyState} />;
+}
+
+function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState: (state: ScoringState) => void }) {
+    const { proposal, questions, scores, summary, ai, sections, canScore } = data;
+    const navigate = useNavigate();
+    const flash = useFlash();
+
+    const [comments, setComments] = useState<Record<number, string>>(() =>
+        Object.fromEntries(Object.entries(scores).map(([qid, s]) => [qid, s.comment ?? ''])),
+    );
+    const [busyItems, setBusyItems] = useState<Set<number>>(() => new Set());
+    const [aiBusy, setAiBusy] = useState(false);
+    const [itemErrors, setItemErrors] = useState<Record<number, string>>({});
+    const [aiError, setAiError] = useState<string | null>(null);
+    const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [focus, setFocus] = useState<{ section: number; nonce: number } | null>(null);
+    const finalizeForm = useForm({ notes: '' });
+
+    /*
+     * Every request that reads or changes the scoresheet runs through one queue, in order. Each answer carries the whole
+     * state, so a slow earlier answer can never overwrite a newer one, and a comment saved on blur lands before "Return".
+     */
+    const queue = useRef<Promise<unknown>>(Promise.resolve());
+    const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+        const next = queue.current.then(task);
+        queue.current = next.catch(() => undefined);
+        return next;
+    }, []);
+
+    const aiActive = ai.status === 'queued' || ai.status === 'running';
+    const leaves = useMemo(() => questions.filter((q) => q.is_leaf), [questions]);
+    const aiItems = leaves.map((q) => ai.items[q.id]).filter((i): i is AiItem => !!i);
+    const aiScored = aiItems.filter((i) => i.status === 'scored').length;
+    const aiUnscored = leaves.filter((q) => ai.items[q.id]?.status !== 'scored').length;
+    const awaitingReview = leaves.filter((q) => ai.items[q.id]?.status === 'scored' && (scores[q.id]?.score ?? null) === null).length;
+
+    // Pick up AI results as they arrive.
+    const polling = useRef(false);
+    useEffect(() => {
+        if (!aiActive) return;
+        const timer = setInterval(() => {
+            if (polling.current) return;
+            polling.current = true;
+            enqueue(async () => {
+                try {
+                    const res = await api.get<ScoringState>(`/scoring/${proposal.id}/status`);
+                    applyState(res.data);
+                } catch {
+                    // the next tick tries again
+                } finally {
+                    polling.current = false;
+                }
+            });
+        }, POLL_MS);
+        return () => clearInterval(timer);
+    }, [aiActive, proposal.id, enqueue, applyState]);
+
+    const setItemBusy = (questionId: number, busy: boolean) =>
+        setBusyItems((b) => {
+            const next = new Set(b);
+            if (busy) next.add(questionId);
+            else next.delete(questionId);
+            return next;
+        });
+
+    const itemRequest = (question: ScoringQuestion, request: () => Promise<AxiosResponse<ScoringState>>, onSuccess?: () => void) => {
+        setItemBusy(question.id, true);
+        setItemErrors((errors) => {
+            const next = { ...errors };
+            delete next[question.id];
+            return next;
+        });
+        enqueue(async () => {
+            try {
+                const res = await request();
+                applyState(res.data);
+                onSuccess?.();
+            } catch (e) {
+                setItemErrors((errors) => ({ ...errors, [question.id]: errorMessage(e, 'Could not save.') }));
+            } finally {
+                setItemBusy(question.id, false);
+            }
+        });
+    };
+
+    const save = (question: ScoringQuestion, score: number | null) =>
+        itemRequest(question, () =>
+            api.put<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}`, { score, comment: comments[question.id] ?? '' }),
+        );
+
+    const accept = (question: ScoringQuestion) =>
+        itemRequest(question, () => api.post<ScoringState>(`/scoring/${proposal.id}/ai/accept/${question.id}`));
+
+    const reset = (question: ScoringQuestion) =>
+        itemRequest(
+            question,
+            () => api.post<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}/reset`),
+            () => setComments((c) => ({ ...c, [question.id]: '' })),
+        );
+
+    const saveComment = (question: ScoringQuestion) => {
+        const current = scores[question.id];
+        if ((current?.comment ?? '') === (comments[question.id] ?? '')) return;
+        save(question, current?.score ?? null);
+    };
+
+    const aiRequest = (request: () => Promise<AxiosResponse<ScoringState & { message?: string }>>) => {
+        setAiBusy(true);
+        setAiError(null);
+        enqueue(async () => {
+            try {
+                const res = await request();
+                applyState(res.data);
+                flash.success(res.data.message);
+            } catch (e) {
+                setAiError(errorMessage(e, 'Could not start AI scoring.'));
+            } finally {
+                setAiBusy(false);
+            }
+        });
+    };
+
+    const runAi = (target: 'all' | 'unscored') => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target }));
+    const rerunItem = (question: ScoringQuestion) =>
+        aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target: 'question', question_id: question.id }));
+
+    const finalize = () =>
+        enqueue(() =>
+            finalizeForm.post<{ message: string }>(`/scoring/${proposal.id}/finalize`, {
+                onSuccess: (res) => {
+                    setFinalizeOpen(false);
+                    flash.success(res.data.message);
+                    navigate('/scoring');
+                },
+            }),
+        );
+
+    const panelComments: PanelComment[] = leaves.map((q) => ({
+        itemCode: q.item_code,
+        comment: scores[q.id]?.comment ?? null,
+        recommendation: ai.items[q.id]?.status === 'scored' ? ai.items[q.id].recommendation : null,
+    }));
+
+    const pct = summary.leafCount ? Math.round((summary.scoredCount / summary.leafCount) * 100) : 0;
+
+    return (
+        <AppLayout
+            breadcrumbs={[
+                { title: 'Scoring', href: '/scoring' },
+                { title: proposal.title, href: `/scoring/${proposal.id}` },
+            ]}
+        >
+            <Head title={`Score: ${proposal.title}`} />
+
+            <div className="bg-background/95 sticky top-14 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 backdrop-blur">
+                <div className="min-w-0 flex-1">
+                    <h1 className="truncate text-base font-semibold">{proposal.title}</h1>
+                    <p className="text-muted-foreground text-xs">
+                        From {proposal.sender?.name} ({proposal.sender?.email})
+                        {proposal.office && <span title={proposal.office.name}> · {proposal.office.code}</span>}
+                        {proposal.budget !== null && <> · Budget {formatPeso(proposal.budget)}</>}
+                        {proposal.revision > 1 && <> · Revision {proposal.revision}</>}
+                    </p>
+                </div>
+                <div className="flex items-center gap-3">
+                    <div className="text-right">
+                        <p className="text-xl leading-none font-semibold tabular-nums">
+                            {formatScore(summary.total)}
+                            <span className="text-muted-foreground text-sm font-normal"> / {formatScore(summary.maxTotal)}</span>
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-xs tabular-nums">
+                            {summary.scoredCount} / {summary.leafCount} criteria scored
+                        </p>
+                    </div>
+                    <RatingBadge rating={summary.scoredCount > 0 ? summary.rating.value : null} />
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                        <Link to={`/proposals/${proposal.id}/results`}>
+                            <FileText className="size-4" /> Results
+                        </Link>
+                    </Button>
+                    {canScore ? (
+                        <Button
+                            onClick={() => setFinalizeOpen(true)}
+                            disabled={!summary.complete}
+                            title={summary.complete ? undefined : 'Accept or score every criterion first'}
+                        >
+                            <Send className="size-4" /> Return to proponent
+                        </Button>
+                    ) : (
+                        <>
+                            <StatusBadge status={proposal.status} />
+                            {proposal.has_graded_excel && (
+                                <Button variant="outline" size="sm" asChild>
+                                    <a href={apiUrl(`/proposals/${proposal.id}/graded`)}>
+                                        <Download className="size-4" /> Graded checklist
+                                    </a>
+                                </Button>
+                            )}
+                        </>
+                    )}
+                </div>
+                <div className="bg-muted h-1 w-full overflow-hidden rounded-full" aria-hidden>
+                    <div className="bg-primary h-full transition-all" style={{ width: `${pct}%` }} />
+                </div>
+            </div>
+
+            <div className="grid flex-1 gap-4 p-4 xl:grid-cols-2">
+                <section className="flex min-h-[60vh] flex-col xl:sticky xl:top-[10.5rem] xl:h-[calc(100vh-11.5rem)]" aria-label="Proposal document">
+                    <DocumentPanel
+                        url={apiUrl(`/proposals/${proposal.id}/file`)}
+                        mimeType={proposal.mime_type}
+                        filename={proposal.original_filename}
+                        sections={sections}
+                        comments={panelComments}
+                        focus={focus}
+                    />
+                </section>
+
+                <section aria-label="GAD checklist" className="flex flex-col gap-3">
+                    {!canScore && (
+                        <p className="text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                            <Lock className="size-4" /> Read-only. This proposal is not open for scoring.
+                        </p>
+                    )}
+                    {proposal.scoring_notes && !canScore && (
+                        <div className="rounded-lg border p-3 text-sm">
+                            <p className="text-muted-foreground mb-1 text-xs font-medium">Notes to proponent</p>
+                            <p className="whitespace-pre-line">{proposal.scoring_notes}</p>
+                        </div>
+                    )}
+
+                    <AiPanel
+                        ai={ai}
+                        canScore={canScore}
+                        busy={aiBusy}
+                        error={aiError}
+                        scored={aiScored}
+                        total={leaves.length}
+                        unscored={aiUnscored}
+                        awaitingReview={awaitingReview}
+                        onRun={runAi}
+                        onAcceptAll={() => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/accept-all`))}
+                    />
+
+                    <CriteriaOverview leaves={leaves} ai={ai} scores={scores} />
+
+                    {questions.map((q) =>
+                        q.is_leaf ? (
+                            <CriterionCard
+                                key={q.id}
+                                question={q}
+                                item={ai.items[q.id]}
+                                saved={scores[q.id]}
+                                comment={comments[q.id] ?? ''}
+                                canScore={canScore}
+                                aiAvailable={ai.configured && ai.supported && !aiActive}
+                                busy={busyItems.has(q.id)}
+                                error={itemErrors[q.id] ?? null}
+                                onScore={(value) => save(q, value)}
+                                onAccept={() => accept(q)}
+                                onReset={() => reset(q)}
+                                onRerun={() => rerunItem(q)}
+                                onCommentChange={(text) => setComments((c) => ({ ...c, [q.id]: text }))}
+                                onCommentBlur={() => canScore && saveComment(q)}
+                                onShowSection={(section) => setFocus({ section, nonce: Date.now() })}
+                            />
+                        ) : (
+                            <article key={q.id} className="bg-muted/40 rounded-lg border p-4" aria-labelledby={`q-${q.id}`}>
+                                <div className="flex items-start gap-3">
+                                    <span className="bg-secondary rounded px-2 py-0.5 text-xs font-semibold tabular-nums">{q.item_code}</span>
+                                    <p id={`q-${q.id}`} className="flex-1 text-sm whitespace-pre-line">
+                                        {q.question_text}
+                                    </p>
+                                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">max {formatScore(q.max_score)}</span>
+                                </div>
+                                <p className="text-muted-foreground mt-2 text-xs">
+                                    Score = sum of sub-items:{' '}
+                                    <span className="text-foreground font-semibold tabular-nums">{formatScore(summary.itemScores[q.id])}</span>
+                                </p>
+                            </article>
+                        ),
+                    )}
+                </section>
+            </div>
+
+            <Dialog open={finalizeOpen} onOpenChange={setFinalizeOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Return proposal to proponent?</DialogTitle>
+                        <DialogDescription>
+                            Final score {formatScore(summary.total)} / {formatScore(summary.maxTotal)}: {summary.rating.label}.{' '}
+                            {summary.rating.description} The graded checklist will be generated and the proponent notified. Scores are locked
+                            afterwards.
+                        </DialogDescription>
+                        <p className="bg-muted rounded-md px-3 py-2 text-sm">
+                            GAD budget attribution: <span className="font-semibold">{summary.attributionPercent}%</span>
+                            {proposal.budget !== null && (
+                                <>
+                                    {' '}
+                                    = {formatPeso((proposal.budget * summary.attributionPercent) / 100)} of {formatPeso(proposal.budget)}
+                                </>
+                            )}
+                        </p>
+                    </DialogHeader>
+                    <div className="grid gap-2">
+                        <Label htmlFor="notes">Notes to the proponent (optional)</Label>
+                        <Textarea
+                            id="notes"
+                            value={finalizeForm.data.notes}
+                            onChange={(e) => finalizeForm.setData('notes', e.target.value)}
+                            rows={4}
+                        />
+                        <InputError message={finalizeForm.errors.notes ?? finalizeForm.errors.scores ?? finalizeForm.errors.form} />
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <DialogClose asChild>
+                            <Button variant="outline">Cancel</Button>
+                        </DialogClose>
+                        <Button onClick={finalize} disabled={finalizeForm.processing}>
+                            {finalizeForm.processing && <LoaderCircle className="size-4 animate-spin" />}
+                            Return to proponent
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}
+
+function AiPanel({
+    ai,
+    canScore,
+    busy,
+    error,
+    scored,
+    total,
+    unscored,
+    awaitingReview,
+    onRun,
+    onAcceptAll,
+}: {
+    ai: AiState;
+    canScore: boolean;
+    busy: boolean;
+    error: string | null;
+    scored: number;
+    total: number;
+    unscored: number;
+    awaitingReview: number;
+    onRun: (target: 'all' | 'unscored') => void;
+    onAcceptAll: () => void;
+}) {
+    const active = ai.status === 'queued' || ai.status === 'running';
+
+    let icon = <Bot className="size-5" />;
+    let title: string;
+    let detail: string | null = ai.message;
+
+    if (!ai.supported) {
+        title = 'AI scoring needs a .docx file';
+        detail = 'This proposal was uploaded in another format. Score it manually.';
+    } else if (!ai.configured && ai.status === null) {
+        title = 'AI scoring is not configured';
+        detail = 'An administrator can enable it (ANTHROPIC_API_KEY on the server and AI scoring under Settings). You can still score manually.';
+    } else if (ai.status === null) {
+        title = 'AI scoring has not run yet';
+        detail = 'The AI reads the proposal and suggests a score, analysis and recommendation for every criterion. You review each one.';
+    } else if (active) {
+        icon = <LoaderCircle className="size-5 animate-spin" />;
+        title = ai.status === 'queued' ? 'Waiting for the AI to start…' : `AI is scoring… ${scored} / ${total}`;
+        detail = 'Criteria are scored one at a time. Results appear below as they arrive.';
+    } else if (ai.status === 'paused') {
+        icon = <PauseCircle className="size-5" />;
+        title = `AI scoring paused · ${scored} / ${total} scored`;
+    } else if (ai.status === 'failed') {
+        icon = <AlertTriangle className="text-destructive size-5" />;
+        title = 'AI scoring failed';
+    } else {
+        icon = <Sparkles className="size-5" />;
+        title = `AI scored ${scored} of ${total} criteria`;
+        detail = ai.message ?? (awaitingReview ? `${awaitingReview} AI score(s) waiting for your review.` : 'All AI scores have been reviewed.');
+    }
+
+    const canRun = canScore && ai.supported && ai.configured && !active;
+
+    return (
+        <div className="rounded-lg border p-4">
+            <div className="flex flex-wrap items-start gap-3">
+                <div className="text-muted-foreground mt-0.5">{icon}</div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{title}</p>
+                    {detail && <p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>}
+                    {ai.status && <p className="text-muted-foreground mt-1 text-xs">Model: {ai.model}</p>}
+                    {ai.status && ai.supported && !ai.configured && (
+                        <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                            AI scoring is turned off on the server, so it cannot be re-run.
+                        </p>
+                    )}
+                </div>
+                {canScore && (
+                    <div className="flex flex-wrap gap-2">
+                        {canRun && ai.status === null && (
+                            <Button size="sm" onClick={() => onRun('all')} disabled={busy}>
+                                {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Run AI scoring
+                            </Button>
+                        )}
+                        {canRun && ai.status !== null && unscored > 0 && (
+                            <Button size="sm" variant="outline" onClick={() => onRun('unscored')} disabled={busy}>
+                                <RefreshCw className="size-4" /> {ai.status === 'paused' ? 'Resume' : `Re-run ${unscored} unscored`}
+                            </Button>
+                        )}
+                        {canRun && ai.status !== null && (
+                            <Button size="sm" variant="ghost" onClick={() => onRun('all')} disabled={busy}>
+                                <RotateCcw className="size-4" /> Re-run all
+                            </Button>
+                        )}
+                        {awaitingReview > 0 && (
+                            <Button size="sm" onClick={onAcceptAll} disabled={busy}>
+                                <CheckCheck className="size-4" /> Accept all {awaitingReview}
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
+            {error && <InputError className="mt-2" message={error} />}
+        </div>
+    );
+}
+
+function CriteriaOverview({ leaves, ai, scores }: { leaves: ScoringQuestion[]; ai: AiState; scores: SavedScores }) {
+    const state = (q: ScoringQuestion) => {
+        const saved = scores[q.id]?.score ?? null;
+        const item = ai.items[q.id];
+        if (saved !== null) return item?.status === 'scored' && !same(saved, item.ai_score) ? 'overridden' : 'final';
+        return item?.status ?? 'none';
+    };
+
+    const styles: Record<string, string> = {
+        final: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100',
+        overridden: 'border-violet-300 bg-violet-50 text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100',
+        scored: 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100',
+        scoring: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
+        failed: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
+        pending: 'text-muted-foreground',
+        none: 'text-muted-foreground',
+    };
+
+    const legend = [
+        ['final', 'Accepted'],
+        ['overridden', 'Overridden'],
+        ['scored', 'AI scored, needs review'],
+        ['scoring', 'Scoring'],
+        ['failed', 'Failed'],
+        ['pending', 'Not scored'],
+    ];
+
+    return (
+        <div className="rounded-lg border p-4">
+            <p className="mb-2 text-sm font-medium">Criteria overview</p>
+            <div className="flex flex-wrap gap-1.5">
+                {leaves.map((q) => {
+                    const s = state(q);
+                    return (
+                        <a
+                            key={q.id}
+                            href={`#criterion-${q.id}`}
+                            title={`Item ${q.item_code}`}
+                            className={cn(
+                                'inline-flex min-w-11 items-center justify-center gap-1 rounded border px-1.5 py-1 text-xs font-semibold tabular-nums',
+                                styles[s],
+                            )}
+                        >
+                            {s === 'scoring' && <LoaderCircle className="size-3 animate-spin" />}
+                            {q.item_code}
+                        </a>
+                    );
+                })}
+            </div>
+            <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                {legend.map(([key, label]) => (
+                    <span key={key} className="inline-flex items-center gap-1">
+                        <span className={cn('size-2.5 rounded-sm border', styles[key])} /> {label}
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function CriterionCard({
+    question: q,
+    item,
+    saved,
+    comment,
+    canScore,
+    aiAvailable,
+    busy,
+    error,
+    onScore,
+    onAccept,
+    onReset,
+    onRerun,
+    onCommentChange,
+    onCommentBlur,
+    onShowSection,
+}: {
+    question: ScoringQuestion;
+    item: AiItem | undefined;
+    saved: { score: number | null; comment: string | null } | undefined;
+    comment: string;
+    canScore: boolean;
+    aiAvailable: boolean;
+    busy: boolean;
+    error: string | null;
+    onScore: (value: number) => void;
+    onAccept: () => void;
+    onReset: () => void;
+    onRerun: () => void;
+    onCommentChange: (text: string) => void;
+    onCommentBlur: () => void;
+    onShowSection: (section: number) => void;
+}) {
+    const final = saved?.score ?? null;
+    const aiScore = item?.status === 'scored' ? item.ai_score : null;
+    const overridden = final !== null && aiScore !== null && !same(final, aiScore);
+    const accepted = final !== null && aiScore !== null && !overridden;
+    const hasChanges = final !== null || !!saved?.comment;
+
+    return (
+        <article
+            id={`criterion-${q.id}`}
+            className={cn('scroll-mt-32 rounded-lg border p-4', q.parent_code !== null && 'ml-6 border-dashed')}
+            aria-labelledby={`q-${q.id}`}
+        >
+            <div className="flex items-start gap-3">
+                <span className="bg-secondary rounded px-2 py-0.5 text-xs font-semibold tabular-nums">{q.item_code}</span>
+                <div className="min-w-0 flex-1">
+                    <span className="text-muted-foreground mb-1 inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium">
+                        {q.category}
+                    </span>
+                    <p id={`q-${q.id}`} className="border-primary/40 border-l-2 pl-2 text-sm whitespace-pre-line">
+                        {q.question_text}
+                    </p>
+                </div>
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">max {formatScore(q.max_score)}</span>
+            </div>
+
+            <AiResult item={item} canRerun={canScore && aiAvailable} onRerun={onRerun} onShowSection={onShowSection} maxScore={q.max_score} />
+
+            <div className="mt-3 grid gap-3">
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Final score for item ${q.item_code}`}>
+                    <span className="text-muted-foreground mr-1 text-xs font-medium">Final score</span>
+                    {q.allowed_scores.map((value) => {
+                        const selected = same(final, value);
+                        const suggested = same(aiScore, value);
+                        return (
+                            <Button
+                                key={value}
+                                type="button"
+                                size="sm"
+                                variant={selected ? 'default' : 'outline'}
+                                aria-pressed={selected}
+                                disabled={!canScore || busy}
+                                onClick={() => onScore(value)}
+                                title={suggested ? 'AI suggestion' : undefined}
+                                className={cn('min-w-14 tabular-nums', suggested && !selected && 'border-blue-400 dark:border-blue-600')}
+                            >
+                                {selected ? (
+                                    <Check className="size-3.5" />
+                                ) : (
+                                    suggested && <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
+                                )}
+                                {formatScore(value)}
+                            </Button>
+                        );
+                    })}
+                    {busy && <LoaderCircle className="text-muted-foreground size-4 animate-spin" aria-label="Saving" />}
+                    {accepted && <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Accepted</span>}
+                    {overridden && (
+                        <span className="text-xs font-medium text-violet-700 dark:text-violet-400">Overridden (AI: {formatScore(aiScore)})</span>
+                    )}
+                </div>
+
+                {canScore && ((aiScore !== null && !accepted) || hasChanges) && (
+                    <div className="flex flex-wrap gap-2">
+                        {aiScore !== null && !accepted && (
+                            <Button size="sm" variant="secondary" onClick={onAccept} disabled={busy}>
+                                <Check className="size-4" /> Accept AI score ({formatScore(aiScore)})
+                            </Button>
+                        )}
+                        {hasChanges && (
+                            <Button size="sm" variant="ghost" onClick={onReset} disabled={busy} title="Discard your score and comment for this item">
+                                <RotateCcw className="size-4" /> Reset
+                            </Button>
+                        )}
+                    </div>
+                )}
+
+                {error && <InputError message={error} />}
+                <Textarea
+                    aria-label={`Comment for item ${q.item_code}`}
+                    placeholder={canScore ? 'Your comment / recommendation (saved when you leave the field)' : 'No comment'}
+                    className="min-h-14"
+                    value={comment}
+                    disabled={!canScore}
+                    onChange={(e) => onCommentChange(e.target.value)}
+                    onBlur={onCommentBlur}
+                />
+            </div>
+        </article>
+    );
+}
+
+function AiResult({
+    item,
+    canRerun,
+    onRerun,
+    onShowSection,
+    maxScore,
+}: {
+    item: AiItem | undefined;
+    canRerun: boolean;
+    onRerun: () => void;
+    onShowSection: (section: number) => void;
+    maxScore: number;
+}) {
+    if (!item) return null;
+
+    if (item.status === 'pending' || item.status === 'scoring') {
+        return (
+            <p className="text-muted-foreground mt-3 flex items-center gap-2 rounded-md bg-blue-50/60 px-3 py-2 text-xs dark:bg-blue-950/40">
+                {item.status === 'scoring' ? <LoaderCircle className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />}
+                {item.status === 'scoring'
+                    ? `AI is scoring this item${item.attempts > 1 ? ` (attempt ${item.attempts})` : ''}…`
+                    : 'Waiting for the AI'}
+                {item.error && <span className="text-amber-700 dark:text-amber-400">· {item.error}</span>}
+            </p>
+        );
+    }
+
+    if (item.status === 'failed') {
+        return (
+            <div className="border-destructive/30 bg-destructive/5 mt-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
+                <AlertTriangle className="text-destructive size-3.5" />
+                <span className="flex-1">AI could not score this item: {item.error}</span>
+                {canRerun && (
+                    <Button size="sm" variant="outline" className="h-7" onClick={onRerun}>
+                        <RefreshCw className="size-3.5" /> Re-run
+                    </Button>
+                )}
+            </div>
+        );
+    }
+
+    return (
+        <div className="mt-3 space-y-2 rounded-md bg-blue-50/60 px-3 py-2.5 text-sm dark:bg-blue-950/40">
+            <div className="flex flex-wrap items-center gap-2">
+                <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
+                <span className="text-xs font-semibold">
+                    AI score: <span className="tabular-nums">{formatScore(item.ai_score)}</span>
+                    <span className="text-muted-foreground font-normal"> / {formatScore(maxScore)}</span>
+                </span>
+                {item.evidence_sections.length > 0 && (
+                    <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+                        · Evidence:
+                        {item.evidence_sections.map((n) => (
+                            <button
+                                key={n}
+                                type="button"
+                                onClick={() => onShowSection(n)}
+                                className="text-foreground underline-offset-2 hover:underline"
+                            >
+                                §{n}
+                            </button>
+                        ))}
+                    </span>
+                )}
+            </div>
+            <p className="text-sm leading-relaxed">{item.analysis}</p>
+            <p className="text-sm leading-relaxed">
+                <span className="font-medium">Recommendation:</span> {item.recommendation}
+            </p>
+        </div>
+    );
+}
