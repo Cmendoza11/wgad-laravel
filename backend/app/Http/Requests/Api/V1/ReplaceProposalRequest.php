@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Models\Proposal;
+use App\Permissions\V1\Abilities;
 use App\Services\Gad\ProposalSubmission;
 
 /**
@@ -27,6 +27,7 @@ class ReplaceProposalRequest extends BaseProposalRequest
     {
         return [
             ...$this->attributeRules('required'),
+            'data.relationships.proponent.data.id' => $this->proponentTransferRules(Abilities::ReplaceProposal),
             'file' => ['required', ...ProposalSubmission::fileRules()],
         ];
     }

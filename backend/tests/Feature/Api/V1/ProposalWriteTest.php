@@ -76,16 +76,44 @@ class ProposalWriteTest extends TestCase
         $other = User::factory()->sender()->create();
         $onBehalf = $this->body([], ['proponent' => ['data' => ['id' => $other->id]]]);
 
+        // Granular rule (proposal:own:create): the proponent, when named, must be yourself
         $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
-            ->assertForbidden();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['data.relationships.proponent.data.id' => 'only submit proposals for yourself']);
+        $this->actingAsApi($this->sender)
+            ->post('/api/v1/proposals', $this->body([], ['proponent' => ['data' => ['id' => $this->sender->id]]]) + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
+            ->assertCreated();
+
+        // No create ability at all: the policy refuses
         $this->actingAsApi(User::factory()->scorer()->create())
             ->post('/api/v1/proposals', $this->body() + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertForbidden();
 
-        $this->actingAsApi(User::factory()->admin()->create())
+        // proposal:create: on behalf of anyone, and the proponent must be named
+        $admin = User::factory()->admin()->create();
+        $this->actingAsApi($admin)
+            ->post('/api/v1/proposals', $this->body() + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
+            ->assertJsonValidationErrors('data.relationships.proponent.data.id');
+        $this->actingAsApi($admin)
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertCreated()
+            ->assertJsonPath('data.relationships.proponent.data.id', $other->id);
+    }
+
+    public function test_only_an_administrator_may_move_a_proposal_to_another_proponent()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
+        $other = User::factory()->sender()->create();
+        $transfer = ['data' => ['relationships' => ['proponent' => ['data' => ['id' => $other->id]]]]];
+
+        $this->actingAsApi($this->sender)->patchJson("/api/v1/proposals/{$proposal->id}", $transfer)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['data.relationships.proponent.data.id' => 'Only an administrator']);
+        $this->assertSame($this->sender->id, $proposal->fresh()->sender_id);
+
+        $this->actingAsApi(User::factory()->admin()->create())->patchJson("/api/v1/proposals/{$proposal->id}", $transfer)
+            ->assertOk()
             ->assertJsonPath('data.relationships.proponent.data.id', $other->id);
     }
 

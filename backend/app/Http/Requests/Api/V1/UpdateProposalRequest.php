@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Models\Proposal;
+use App\Permissions\V1\Abilities;
 use App\Services\Gad\ProposalSubmission;
 
 /**
@@ -26,6 +26,7 @@ class UpdateProposalRequest extends BaseProposalRequest
     {
         return [
             ...$this->attributeRules('sometimes'),
+            'data.relationships.proponent.data.id' => $this->proponentTransferRules(Abilities::UpdateProposal),
             'file' => ['sometimes', ...ProposalSubmission::fileRules()],
         ];
     }

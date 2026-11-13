@@ -28,6 +28,7 @@ abstract class BaseProposalRequest extends FormRequest
             'data.attributes.title' => 'title',
             'data.attributes.budget' => 'budget',
             'data.relationships.office.data.id' => 'office_id',
+            'data.relationships.proponent.data.id' => 'sender_id',
         ];
 
         $attributes = [];
@@ -67,6 +68,19 @@ abstract class BaseProposalRequest extends FormRequest
     }
 
     /**
+     * Ownership is not transferable by the proponent: only a user holding the broad $anyAbility may move a proposal
+     * to another proponent; for "own" ability holders the field is prohibited outright.
+     *
+     * @return list<mixed>
+     */
+    protected function proponentTransferRules(string $anyAbility): array
+    {
+        return $this->user()->tokenCan($anyAbility)
+            ? ['sometimes', 'integer', $this->activeProponent()]
+            : ['prohibited'];
+    }
+
+    /**
      * The proponent named in the body, or the signed-in user when none is named.
      */
     public function proponent(): User
@@ -85,6 +99,7 @@ abstract class BaseProposalRequest extends FormRequest
             'file.mimes' => ProposalSubmission::fileTypeMessage(),
             'data.relationships.office.data.id.exists' => 'The data.relationships.office.data.id must be an active college or office.',
             'data.relationships.proponent.data.id.exists' => 'The data.relationships.proponent.data.id must be an approved proponent account.',
+            'data.relationships.proponent.data.id.prohibited' => 'Only an administrator can move a proposal to another proponent.',
         ];
     }
 }

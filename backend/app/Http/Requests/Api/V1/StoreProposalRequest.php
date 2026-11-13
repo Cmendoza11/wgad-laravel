@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Permissions\V1\Abilities;
 use App\Services\Gad\ProposalSubmission;
+use Illuminate\Validation\Rule;
 
 /**
  * Validates POST /api/v1/proposals (multipart: the document in "file", the rest under data[...]).
@@ -22,11 +24,33 @@ class StoreProposalRequest extends BaseProposalRequest
      */
     public function rules(): array
     {
+        $user = $this->user();
+        $proponentRules = ['integer', $this->activeProponent()];
+
+        if ($user->tokenCan(Abilities::CreateProposal)) {
+            // Submitting on someone's behalf: say for whom
+            array_unshift($proponentRules, 'required');
+        } else {
+            // Only the "own" ability: the proponent, when named, must be the signed-in user
+            array_unshift($proponentRules, 'sometimes');
+            $proponentRules[] = Rule::in([$user->id]);
+        }
+
         return [
             ...$this->attributeRules('required'),
-            // Optional for a proponent (defaults to themselves), required when an administrator submits
-            'data.relationships.proponent.data.id' => [$this->user()->isAdmin() ? 'required' : 'sometimes', 'integer', $this->activeProponent()],
+            'data.relationships.proponent.data.id' => $proponentRules,
             'file' => ['required', ...ProposalSubmission::fileRules()],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...parent::messages(),
+            'data.relationships.proponent.data.id.in' => 'You can only submit proposals for yourself.',
         ];
     }
 }
