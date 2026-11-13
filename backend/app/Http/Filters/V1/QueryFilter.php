@@ -19,6 +19,14 @@ abstract class QueryFilter
     /** @var Builder<Model> */
     protected Builder $builder;
 
+    /**
+     * Columns a client may sort by: a public name, or 'publicName' => 'real_column'. Child classes fill this in;
+     * anything else in ?sort= is ignored, so client text never reaches orderBy().
+     *
+     * @var array<int|string, string>
+     */
+    protected array $sortable = [];
+
     public function __construct(protected Request $request) {}
 
     /**
@@ -39,7 +47,42 @@ abstract class QueryFilter
             }
         }
 
+        $sort = $this->request->query('sort');
+        if (is_string($sort)) {
+            $this->sort($sort);
+        }
+
         return $builder;
+    }
+
+    /**
+     * ?sort=title (ascending), ?sort=-submittedAt (a leading minus is descending), ?sort=status,title (several columns).
+     */
+    protected function sort(string $value): void
+    {
+        foreach ($this->list($value) as $attribute) {
+            $direction = str_starts_with($attribute, '-') ? 'desc' : 'asc';
+            $attribute = ltrim($attribute, '-');
+
+            $column = $this->sortableColumn($attribute);
+            if ($column !== null) {
+                $this->builder->orderBy($column, $direction);
+            }
+        }
+    }
+
+    /**
+     * The real column for a public sort name, or null when it is not on the $sortable whitelist.
+     */
+    private function sortableColumn(string $attribute): ?string
+    {
+        foreach ($this->sortable as $publicName => $column) {
+            if ($attribute === (is_string($publicName) ? $publicName : $column)) {
+                return $column;
+            }
+        }
+
+        return null;
     }
 
     private function isFilter(string $name): bool

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use App\Http\Filters\V1\QueryFilter;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -133,6 +134,16 @@ class User extends Authenticatable implements JWTSubject
     public function passwordHistories(): HasMany
     {
         return $this->hasMany(PasswordHistory::class);
+    }
+
+    /**
+     * User::filter($filters) applies the filters sent in the URL (?name=*...*, ?sort=name).
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeFilter(Builder $query, QueryFilter $filters): void
+    {
+        $filters->apply($query);
     }
 
     /**

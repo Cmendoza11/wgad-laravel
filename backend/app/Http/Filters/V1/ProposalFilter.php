@@ -15,6 +15,18 @@ class ProposalFilter extends QueryFilter
      */
     public const INCLUDES = ['proponent' => 'sender', 'office' => 'office', 'scorer' => 'scorer'];
 
+    protected array $sortable = [
+        'title',
+        'status',
+        'budget',
+        'revision',
+        'totalScore' => 'total_score',
+        'submittedAt' => 'submitted_at',
+        'returnedAt' => 'returned_at',
+        'createdAt' => 'created_at',
+        'updatedAt' => 'updated_at',
+    ];
+
     /**
      * ?status=pending  or  ?status=now_grading,finished
      */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Filters\V1\UserFilter;
 use App\Http\Resources\V1\UserResource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,11 +16,11 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 class ProponentsController extends APIController
 {
     /**
-     * GET /api/v1/proponents, 15 per page.
+     * GET /api/v1/proponents, 15 per page, with the filters and sorting from the URL (?name=*cruz*&sort=name).
      */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, UserFilter $filters): AnonymousResourceCollection
     {
-        return UserResource::collection($this->proponents($request->user())->paginate());
+        return UserResource::collection($this->proponents($request->user())->filter($filters)->paginate());
     }
 
     /**
