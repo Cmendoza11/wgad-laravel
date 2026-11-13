@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\GadRating;
 use App\Enums\ProposalStatus;
 use Database\Factories\ProposalFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -130,5 +131,20 @@ class Proposal extends Model
     public function latestRevision(): HasOne
     {
         return $this->hasOne(ProposalRevision::class)->latestOfMany('revision');
+    }
+
+    /**
+     * Proposals the user may see, the list form of ProposalPolicy::view: admins see all, scorers the ones assigned
+     * to them, proponents their own.
+     *
+     * @param  Builder<Proposal>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $q) => $q->where('sender_id', $user->id)->orWhere('assigned_scorer_id', $user->id));
     }
 }
