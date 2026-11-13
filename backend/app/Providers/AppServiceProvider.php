@@ -3,12 +3,15 @@
 namespace App\Providers;
 
 use Anthropic\Client;
+use App\Models\Proposal;
+use App\Policies\V1\ProposalPolicy;
 use App\Services\Gad\Ai\ClaudeCriterionScorer;
 use App\Services\Gad\Ai\CriterionScorer;
 use App\Services\Gad\Ai\OllamaCriterionScorer;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -49,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
             ->numbers()
             ->symbols()
             ->when(! $this->app->runningUnitTests(), fn (Password $rule) => $rule->uncompromised()));
+
+        // Proposals are protected by the versioned policy (it extends the web app's ProposalPolicy, so both share one rule set).
+        Gate::policy(Proposal::class, ProposalPolicy::class);
 
         $this->configureProductionSafety();
         $this->configureRateLimiting();

@@ -50,9 +50,14 @@ class ProposalController extends APIController
      * POST /api/v1/proposals: validated by StoreProposalRequest, then submitted like a web submission (stored on the
      * private disk, audited, administrators notified). Answers 201 Created with the new proposal.
      */
-    public function store(StoreProposalRequest $request, ProposalSubmission $submission): ProposalResource
+    public function store(StoreProposalRequest $request, ProposalSubmission $submission): ProposalResource|JsonResponse
     {
-        $proposal = $submission->submit($request->proponent(), $request->mappedAttributes(), $request->file('file'), $request->user());
+        $proponent = $request->proponent();
+        if (! $this->isAble('store', [Proposal::class, $proponent])) {
+            return $this->notAuthorized('You are not authorized to create that resource.');
+        }
+
+        $proposal = $submission->submit($proponent, $request->mappedAttributes(), $request->file('file'), $request->user());
 
         return new ProposalResource($proposal);
     }
@@ -61,8 +66,12 @@ class ProposalController extends APIController
      * PUT /api/v1/proposals/{proposal}: replaces the whole proposal, document included (ReplaceProposalRequest).
      * The replaced document is removed from storage; it was never graded.
      */
-    public function replace(ReplaceProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource
+    public function replace(ReplaceProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource|JsonResponse
     {
+        if (! $this->isAble('replace', $proposal)) {
+            return $this->notAuthorized('You are not authorized to replace that resource.');
+        }
+
         $previousFile = $proposal->file_path;
 
         $proposal->update([...$request->mappedAttributes(), ...$submission->storeDocument($request->file('file'))]);
@@ -75,8 +84,12 @@ class ProposalController extends APIController
     /**
      * PATCH /api/v1/proposals/{proposal}: changes only the fields that were sent (UpdateProposalRequest).
      */
-    public function update(UpdateProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource
+    public function update(UpdateProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource|JsonResponse
     {
+        if (! $this->isAble('update', $proposal)) {
+            return $this->notAuthorized('You are not authorized to update that resource.');
+        }
+
         $previousFile = $proposal->file_path;
         $changes = $request->mappedAttributes();
         if ($request->hasFile('file')) {
@@ -97,10 +110,10 @@ class ProposalController extends APIController
      * until a scorer is assigned. It is a soft delete, so the audit trail keeps its link. A second DELETE finds
      * nothing and answers 404 (DELETE is idempotent).
      */
-    public function destroy(Request $request, Proposal $proposal): JsonResponse
+    public function destroy(Proposal $proposal): JsonResponse
     {
-        if (! $request->user()->isAdmin()) {
-            Gate::authorize('withdraw', $proposal);
+        if (! $this->isAble('delete', $proposal)) {
+            return $this->notAuthorized('You are not authorized to delete that resource.');
         }
 
         $proposal->delete();

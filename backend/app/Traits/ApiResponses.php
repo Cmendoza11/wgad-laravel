@@ -34,4 +34,12 @@ trait ApiResponses
             'status' => $statusCode,
         ], $statusCode);
     }
+
+    /**
+     * 403 Forbidden: the user is signed in (unlike 401) but not allowed to do this.
+     */
+    protected function notAuthorized(string $message): JsonResponse
+    {
+        return $this->error($message, 403);
+    }
 }

@@ -186,6 +186,19 @@ class ProposalWriteTest extends TestCase
             ->assertOk();
     }
 
+    public function test_the_policy_answers_403_json_and_the_refusal_is_audited()
+    {
+        $someoneElses = Proposal::factory()->create();
+
+        $this->actingAs($this->sender, 'api')
+            ->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'Hacked']]])
+            ->assertForbidden()
+            ->assertExactJson(['message' => 'You are not authorized to update that resource.', 'status' => 403]);
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'access_denied', 'user_id' => $this->sender->id, 'details' => "PATCH api/v1/proposals/{$someoneElses->id} (update)"]);
+        $this->assertNotSame('Hacked', $someoneElses->fresh()->title);
+    }
+
     public function test_delete_rules()
     {
         $scorer = User::factory()->scorer()->create();

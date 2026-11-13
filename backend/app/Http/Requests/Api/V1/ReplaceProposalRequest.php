@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Enums\ProposalStatus;
 use App\Models\Proposal;
 use App\Services\Gad\ProposalSubmission;
 
@@ -14,15 +13,11 @@ use App\Services\Gad\ProposalSubmission;
 class ReplaceProposalRequest extends BaseProposalRequest
 {
     /**
-     * Only while the proposal waits for a scorer: its owner, or an administrator.
+     * Who may send it is decided by V1\ProposalPolicy in the controller (isAble()).
      */
     public function authorize(): bool
     {
-        /** @var Proposal $proposal */
-        $proposal = $this->route('proposal');
-
-        return $proposal->status === ProposalStatus::Pending
-            && ($this->user()->isAdmin() || $proposal->sender_id === $this->user()->id);
+        return true;
     }
 
     /**

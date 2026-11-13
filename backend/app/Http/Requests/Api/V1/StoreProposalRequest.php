@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Enums\Role;
 use App\Services\Gad\ProposalSubmission;
 
 /**
@@ -11,18 +10,11 @@ use App\Services\Gad\ProposalSubmission;
 class StoreProposalRequest extends BaseProposalRequest
 {
     /**
-     * Proponents submit their own proposals; only an administrator may submit on behalf of another proponent.
+     * Who may send it is decided by V1\ProposalPolicy in the controller (isAble()).
      */
     public function authorize(): bool
     {
-        $user = $this->user();
-        $proponentId = $this->input('data.relationships.proponent.data.id');
-
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        return $user->hasRole(Role::Sender) && ($proponentId === null || (int) $proponentId === $user->id);
+        return true;
     }
 
     /**
