@@ -5,8 +5,9 @@ namespace App\Traits;
 use Illuminate\Http\JsonResponse;
 
 /**
- * JSON helpers for the versioned API (/api/v1): every response has the same keys, data, message and status,
- * where status repeats the HTTP status code so clients can read it from the body too.
+ * JSON helpers for the versioned API (/api/v1). Successful responses have the keys data, message and status; every
+ * error, whether a controller returns it or App\Exceptions\ApiExceptionHandler builds it from an exception, has one
+ * standard shape: {"errors": [{"status": 422, "message": "...", "source": "data.attributes.title"}]}.
  */
 trait ApiResponses
 {
@@ -27,12 +28,24 @@ trait ApiResponses
         ], $statusCode);
     }
 
-    protected function error(string $message, int $statusCode): JsonResponse
+    /**
+     * An error in the standard format: one message (with its status and an optional source), or a list of error
+     * objects. The HTTP status of the response is the status of the first error.
+     *
+     * @param  string|list<array{status: int, message: string, source: string}>  $errors
+     */
+    protected function error(string|array $errors, int $statusCode = 400, string $source = ''): JsonResponse
     {
-        return response()->json([
-            'message' => $message,
-            'status' => $statusCode,
-        ], $statusCode);
+        if (is_string($errors)) {
+            $errors = [['status' => $statusCode, 'message' => $errors, 'source' => $source]];
+        }
+
+        $status = $errors[0]['status'] ?? 500;
+        if ($status < 100 || $status > 599) {
+            $status = 500;
+        }
+
+        return response()->json(['errors' => $errors], $status);
     }
 
     /**

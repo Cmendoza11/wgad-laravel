@@ -39,11 +39,11 @@ class ApiResponsesTest extends TestCase
         $this->assertSame(201, $response->getData(true)['status']);
     }
 
-    public function test_error_returns_message_and_status_without_data()
+    public function test_error_uses_the_standard_error_format()
     {
         $response = $this->responder->error('Invalid credentials', 401);
 
         $this->assertSame(401, $response->getStatusCode());
-        $this->assertSame(['message' => 'Invalid credentials', 'status' => 401], $response->getData(true));
+        $this->assertSame(['errors' => [['status' => 401, 'message' => 'Invalid credentials', 'source' => '']]], $response->getData(true));
     }
 }

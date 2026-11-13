@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ApiExceptionHandler;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeaders;
@@ -51,4 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 Audit::log('access_denied', $request->method().' '.$request->path());
             }
         });
+
+        // The REST API (/api/v1) answers every error in one standard format: {"errors": [{status, message, source}]}.
+        $exceptions->render(fn (Throwable $e, Request $request) => (new ApiExceptionHandler)($e, $request));
     })->create();

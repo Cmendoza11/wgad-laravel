@@ -56,7 +56,7 @@ class AuthTest extends TestCase
     {
         $this->postJson('/api/v1/auth/register', ['email' => 'not-an-email', 'password' => 'short'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'email', 'role', 'password', 'privacy_consent']);
+            ->assertApiErrors(['name', 'email', 'role', 'password', 'privacy_consent']);
     }
 
     public function test_login_returns_a_bearer_token()
@@ -77,13 +77,13 @@ class AuthTest extends TestCase
 
         $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'wrong'])
             ->assertUnauthorized()
-            ->assertExactJson(['message' => __('auth.failed'), 'status' => 401]);
-        $this->postJson('/api/v1/auth/login', ['password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors('email');
+            ->assertExactJson(['errors' => [['status' => 401, 'message' => __('auth.failed'), 'source' => '']]]);
+        $this->postJson('/api/v1/auth/login', ['password' => 'password'])->assertUnprocessable()->assertApiErrors('email');
 
         $pending = User::factory()->inactive()->create();
         $this->postJson('/api/v1/auth/login', ['email' => $pending->email, 'password' => 'password'])
             ->assertUnauthorized()
-            ->assertJsonPath('message', 'Your account is awaiting approval by the administrator.');
+            ->assertJsonPath('errors.0.message', 'Your account is awaiting approval by the administrator.');
     }
 
     public function test_an_account_is_locked_after_five_failed_logins()
@@ -99,7 +99,7 @@ class AuthTest extends TestCase
 
     public function test_protected_routes_need_a_token()
     {
-        $this->getJson('/api/v1/auth/me')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized()->assertJsonPath('errors.0.message', 'Unauthenticated.');
         $this->getJson('/api/v1/auth/me', ['Authorization' => 'Bearer not-a-real-token'])->assertUnauthorized();
     }
 

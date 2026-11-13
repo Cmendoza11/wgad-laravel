@@ -45,9 +45,9 @@ class UserManagementTest extends TestCase
         $this->assertTrue(Hash::check('Str0ng-Passw0rd!', $user->password));
         $this->assertDatabaseHas('audit_logs', ['action' => 'user_created']);
 
-        $this->actingAsApi($this->admin)->postJson('/api/v1/users', $this->account())->assertJsonValidationErrors('data.attributes.email');
+        $this->actingAsApi($this->admin)->postJson('/api/v1/users', $this->account())->assertApiErrors('data.attributes.email');
         $this->actingAsApi($this->admin)->postJson('/api/v1/users', $this->account(['email' => 'x@example.com', 'password' => 'weak']))
-            ->assertJsonValidationErrors('data.attributes.password');
+            ->assertApiErrors('data.attributes.password');
     }
 
     public function test_list_filter_and_show_accounts()
@@ -75,13 +75,13 @@ class UserManagementTest extends TestCase
         $this->assertCount(1, $pending->notifications, 'Approval notification, as in the web admin page.');
 
         $this->actingAsApi($this->admin)->putJson("/api/v1/users/{$pending->id}", ['data' => ['attributes' => ['name' => 'Only a name']]])
-            ->assertJsonValidationErrors(['data.attributes.email', 'data.attributes.role', 'data.attributes.password']);
+            ->assertApiErrors(['data.attributes.email', 'data.attributes.role', 'data.attributes.password']);
         $this->actingAsApi($this->admin)->putJson("/api/v1/users/{$pending->id}", $this->account(['email' => $pending->email]))
             ->assertOk()
             ->assertJsonPath('data.attributes.name', 'Lea Bautista');
 
         $this->actingAsApi($this->admin)->patchJson("/api/v1/users/{$this->admin->id}", ['data' => ['attributes' => ['role' => 'scorer']]])
-            ->assertJsonValidationErrors(['user' => 'cannot change your own role']);
+            ->assertApiErrors(['user' => 'cannot change your own role']);
     }
 
     public function test_delete_only_accounts_without_proposals_and_never_yourself()

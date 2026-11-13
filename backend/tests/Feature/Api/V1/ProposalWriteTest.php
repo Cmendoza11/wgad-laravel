@@ -64,11 +64,11 @@ class ProposalWriteTest extends TestCase
         $this->actingAsApi($this->sender)
             ->postJson('/api/v1/proposals', ['data' => ['attributes' => ['title' => '', 'budget' => -5]]])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.attributes.title', 'data.attributes.budget', 'data.relationships.office.data.id', 'file']);
+            ->assertApiErrors(['data.attributes.title', 'data.attributes.budget', 'data.relationships.office.data.id', 'file']);
 
         $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $this->body([], ['office' => ['data' => ['id' => 9999]]]) + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
-            ->assertJsonValidationErrors(['data.relationships.office.data.id' => 'active college or office']);
+            ->assertApiErrors(['data.relationships.office.data.id' => 'active college or office']);
     }
 
     public function test_only_an_administrator_may_submit_for_another_proponent()
@@ -80,7 +80,7 @@ class ProposalWriteTest extends TestCase
         $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.relationships.proponent.data.id' => 'only submit proposals for yourself']);
+            ->assertApiErrors(['data.relationships.proponent.data.id' => 'only submit proposals for yourself']);
         $this->actingAsApi($this->sender)
             ->post('/api/v1/proposals', $this->body([], ['proponent' => ['data' => ['id' => $this->sender->id]]]) + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertCreated();
@@ -94,7 +94,7 @@ class ProposalWriteTest extends TestCase
         $admin = User::factory()->admin()->create();
         $this->actingAsApi($admin)
             ->post('/api/v1/proposals', $this->body() + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
-            ->assertJsonValidationErrors('data.relationships.proponent.data.id');
+            ->assertApiErrors('data.relationships.proponent.data.id');
         $this->actingAsApi($admin)
             ->post('/api/v1/proposals', $onBehalf + ['file' => $this->docxUpload()], ['Accept' => 'application/json'])
             ->assertCreated()
@@ -109,7 +109,7 @@ class ProposalWriteTest extends TestCase
 
         $this->actingAsApi($this->sender)->patchJson("/api/v1/proposals/{$proposal->id}", $transfer)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.relationships.proponent.data.id' => 'Only an administrator']);
+            ->assertApiErrors(['data.relationships.proponent.data.id' => 'Only an administrator']);
         $this->assertSame($this->sender->id, $proposal->fresh()->sender_id);
 
         $this->actingAsApi(User::factory()->admin()->create())->patchJson("/api/v1/proposals/{$proposal->id}", $transfer)
@@ -158,7 +158,7 @@ class ProposalWriteTest extends TestCase
         $this->actingAsApi($this->sender)
             ->putJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => 'Only the title']]])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.attributes.budget', 'data.relationships.office.data.id', 'file']);
+            ->assertApiErrors(['data.attributes.budget', 'data.relationships.office.data.id', 'file']);
     }
 
     public function test_put_is_only_allowed_on_your_own_pending_proposal()
@@ -186,7 +186,7 @@ class ProposalWriteTest extends TestCase
 
         $this->actingAsApi($this->sender)
             ->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => '']]])
-            ->assertJsonValidationErrors('data.attributes.title');
+            ->assertApiErrors('data.attributes.title');
     }
 
     public function test_patch_can_swap_the_document()
@@ -221,7 +221,7 @@ class ProposalWriteTest extends TestCase
         $this->actingAsApi($this->sender)
             ->patchJson("/api/v1/proposals/{$someoneElses->id}", ['data' => ['attributes' => ['title' => 'Hacked']]])
             ->assertForbidden()
-            ->assertExactJson(['message' => 'You are not authorized to update that resource.', 'status' => 403]);
+            ->assertExactJson(['errors' => [['status' => 403, 'message' => 'You are not authorized to update that resource.', 'source' => '']]]);
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'access_denied', 'user_id' => $this->sender->id, 'details' => "PATCH api/v1/proposals/{$someoneElses->id} (update)"]);
         $this->assertNotSame('Hacked', $someoneElses->fresh()->title);

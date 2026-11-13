@@ -18,7 +18,7 @@ class ProposalIndexTest extends TestCase
 
     public function test_guests_get_401_json()
     {
-        $this->getJson('/api/v1/proposals')->assertUnauthorized()->assertJson(['message' => 'Unauthenticated.']);
+        $this->getJson('/api/v1/proposals')->assertUnauthorized()->assertJsonPath('errors.0.message', 'Unauthenticated.');
     }
 
     public function test_each_user_only_lists_the_proposals_they_may_see()
