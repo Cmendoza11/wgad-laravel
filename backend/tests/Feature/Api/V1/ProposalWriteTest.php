@@ -102,6 +102,49 @@ class ProposalWriteTest extends TestCase
         $this->actingAs($this->sender, 'api')->deleteJson("/api/v1/proposals/{$proposal->id}")->assertNotFound();
     }
 
+    public function test_put_replaces_the_whole_proposal_including_its_document()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id, 'title' => 'Draft', 'budget' => 1]);
+        Storage::disk('local')->put($proposal->file_path, 'old document');
+        $newOffice = Office::factory()->create();
+
+        $this->actingAs($this->sender, 'api')
+            ->post("/api/v1/proposals/{$proposal->id}", [
+                '_method' => 'PUT',
+                ...$this->body(['title' => 'Final Title', 'budget' => 75000], ['office' => ['data' => ['id' => $newOffice->id]]]),
+                'file' => $this->docxUpload('final.docx'),
+            ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.attributes.title', 'Final Title')
+            ->assertJsonPath('data.attributes.originalFilename', 'final.docx')
+            ->assertJsonPath('data.relationships.office.data.id', $newOffice->id);
+
+        Storage::disk('local')->assertMissing($proposal->getOriginal('file_path'));
+        Storage::disk('local')->assertExists($proposal->fresh()->file_path);
+    }
+
+    public function test_put_requires_every_field()
+    {
+        $proposal = Proposal::factory()->create(['sender_id' => $this->sender->id]);
+
+        $this->actingAs($this->sender, 'api')
+            ->putJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => 'Only the title']]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['data.attributes.budget', 'data.relationships.office.data.id', 'file']);
+    }
+
+    public function test_put_is_only_allowed_on_your_own_pending_proposal()
+    {
+        $graded = Proposal::factory()->grading(User::factory()->scorer()->create())->create(['sender_id' => $this->sender->id]);
+        $someoneElses = Proposal::factory()->create();
+
+        foreach ([$graded, $someoneElses] as $proposal) {
+            $this->actingAs($this->sender, 'api')
+                ->post("/api/v1/proposals/{$proposal->id}", ['_method' => 'PUT', ...$this->body(), 'file' => $this->docxUpload()], ['Accept' => 'application/json'])
+                ->assertForbidden();
+        }
+    }
+
     public function test_delete_rules()
     {
         $scorer = User::factory()->scorer()->create();

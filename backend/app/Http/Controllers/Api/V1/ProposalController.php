@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Filters\V1\ProposalFilter;
+use App\Http\Requests\Api\V1\ReplaceProposalRequest;
 use App\Http\Requests\Api\V1\StoreProposalRequest;
 use App\Http\Resources\V1\ProposalResource;
 use App\Models\Proposal;
@@ -12,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Version 1 of the proposals API (/api/v1/proposals), for API clients such as Postman or a mobile app.
@@ -50,6 +52,21 @@ class ProposalController extends APIController
     public function store(StoreProposalRequest $request, ProposalSubmission $submission): ProposalResource
     {
         $proposal = $submission->submit($request->proponent(), $request->mappedAttributes(), $request->file('file'), $request->user());
+
+        return new ProposalResource($proposal);
+    }
+
+    /**
+     * PUT /api/v1/proposals/{proposal}: replaces the whole proposal, document included (ReplaceProposalRequest).
+     * The replaced document is removed from storage; it was never graded.
+     */
+    public function replace(ReplaceProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource
+    {
+        $previousFile = $proposal->file_path;
+
+        $proposal->update([...$request->mappedAttributes(), ...$submission->storeDocument($request->file('file'))]);
+        Storage::disk('local')->delete($previousFile);
+        Audit::log('proposal_replaced', "Proposal '{$proposal->title}' replaced through the API", $proposal);
 
         return new ProposalResource($proposal);
     }
