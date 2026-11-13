@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
+ * @group Authentication
+ *
+ * Register, log in, read the signed-in user, refresh and log out.
+ *
  * Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
  * "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
  */
@@ -21,8 +25,12 @@ class AuthController extends Controller
     use ApiResponses;
 
     /**
+     * Register
+     *
      * POST /api/v1/auth/register. Unlike a plain sign-up, no token is returned: an administrator must approve
      * the account first (the same rule as the web registration form).
+     *
+     * @unauthenticated
      */
     public function register(RegisterUserRequest $request): JsonResponse
     {
@@ -35,7 +43,11 @@ class AuthController extends Controller
     }
 
     /**
+     * Log in
+     *
      * POST /api/v1/auth/login: 401 for wrong credentials or an unapproved account, 429 after too many failures.
+     *
+     * @unauthenticated
      */
     public function login(LoginUserRequest $request): JsonResponse
     {
@@ -53,6 +65,8 @@ class AuthController extends Controller
     }
 
     /**
+     * Signed-in user
+     *
      * GET /api/v1/auth/me: the user that owns the Bearer token.
      */
     public function me(): JsonResponse
@@ -61,6 +75,8 @@ class AuthController extends Controller
     }
 
     /**
+     * Refresh the token
+     *
      * POST /api/v1/auth/refresh: blacklists the current token and returns a new one.
      */
     public function refresh(): JsonResponse
@@ -69,6 +85,8 @@ class AuthController extends Controller
     }
 
     /**
+     * Log out
+     *
      * POST /api/v1/auth/logout: blacklists the token so it can never be used again.
      */
     public function logout(): JsonResponse

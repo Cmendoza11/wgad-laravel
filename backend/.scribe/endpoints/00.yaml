@@ -1,0 +1,299 @@
+name: Authentication
+description: |-
+
+  Register, log in, read the signed-in user, refresh and log out.
+
+  Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+  "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+endpoints:
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/register
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: Register
+      description: |-
+        POST /api/v1/auth/register. Unlike a plain sign-up, no token is returned: an administrator must approve
+        the account first (the same rule as the web registration form).
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      name:
+        custom: []
+        name: name
+        description: 'Must not be greater than 255 characters.'
+        required: true
+        example: b
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      email:
+        custom: []
+        name: email
+        description: 'Must be a valid email address. Must not be greater than 255 characters.'
+        required: true
+        example: zbailey@example.net
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      role:
+        custom: []
+        name: role
+        description: ''
+        required: true
+        example: scorer
+        type: string
+        enumValues:
+          - sender
+          - scorer
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      office_id:
+        custom: []
+        name: office_id
+        description: 'This field is required when <code>role</code> is <code>sender</code>. Must match an existing stored value.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      password:
+        custom: []
+        name: password
+        description: ''
+        required: true
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      privacy_consent:
+        custom: []
+        name: privacy_consent
+        description: 'Must be accepted.'
+        required: true
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      name: b
+      email: zbailey@example.net
+      role: scorer
+      password: architecto
+      privacy_consent: true
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/login
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Log in'
+      description: 'POST /api/v1/auth/login: 401 for wrong credentials or an unapproved account, 429 after too many failures.'
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      email:
+        custom: []
+        name: email
+        description: 'Must be a valid email address.'
+        required: true
+        example: gbailey@example.net
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      password:
+        custom: []
+        name: password
+        description: ''
+        required: true
+        example: '|]|{+-'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      email: gbailey@example.net
+      password: '|]|{+-'
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/auth/me
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Signed-in user'
+      description: 'GET /api/v1/auth/me: the user that owns the Bearer token.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/refresh
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Refresh the token'
+      description: 'POST /api/v1/auth/refresh: blacklists the current token and returns a new one.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/logout
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Log out'
+      description: 'POST /api/v1/auth/logout: blacklists the token so it can never be used again.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null

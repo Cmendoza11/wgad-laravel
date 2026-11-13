@@ -17,14 +17,32 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
+ * @group Proposals
+ *
+ * Submit, read, change and withdraw GAD proposals.
+ *
  * Version 1 of the proposals API (/api/v1/proposals), for API clients such as Postman or a mobile app.
  * The React app keeps using its own session-based routes in routes/api.php.
  */
 class ProposalController extends APIController
 {
     /**
+     * List proposals
+     *
      * GET /api/v1/proposals: the proposals the signed-in user may see, 15 per page (?page=2 for the next page),
-     * narrowed by the filters in the URL (?status=finished&title=*women*&include=proponent ...).
+     * narrowed by the filters in the URL (`?status=finished&title=*women*&include=proponent`).
+     *
+     * @queryParam status string Filter by status: pending, now_grading or finished. Use a comma for several. Example: pending,finished
+     * @queryParam rating string Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive. Example: gender_responsive
+     * @queryParam title string Filter by title. Use `*` as a wildcard. Example: *women*
+     * @queryParam officeId string One or more office ids, comma separated. Example: 4
+     * @queryParam budget string A minimum budget, or a range as from,to. Example: 10000,500000
+     * @queryParam submittedAt string A date, or a range as from,to. Example: 2026-01-01,2026-12-31
+     * @queryParam createdAt string A date, or a range as from,to. No-example
+     * @queryParam updatedAt string A date, or a range as from,to. No-example
+     * @queryParam sort string Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending. Example: -submittedAt
+     * @queryParam include string Related data to add: proponent, office, scorer. Example: proponent,office
+     * @queryParam page integer The page number (15 per page). Example: 1
      */
     public function index(Request $request, ProposalFilter $filters): AnonymousResourceCollection
     {
@@ -34,8 +52,12 @@ class ProposalController extends APIController
     }
 
     /**
+     * Show a proposal
+     *
      * GET /api/v1/proposals/{proposal}: one proposal. Route model binding answers 404 for an unknown id, and the
      * policy answers 403 for someone else's proposal (knowing an id is not permission to read it).
+     *
+     * @queryParam include string Related data to add: proponent, office, scorer. Example: proponent,office
      */
     public function show(Proposal $proposal): ProposalResource
     {
@@ -47,6 +69,8 @@ class ProposalController extends APIController
     }
 
     /**
+     * Submit a proposal
+     *
      * POST /api/v1/proposals: validated by StoreProposalRequest, then submitted like a web submission (stored on the
      * private disk, audited, administrators notified). Answers 201 Created with the new proposal.
      */
@@ -63,6 +87,8 @@ class ProposalController extends APIController
     }
 
     /**
+     * Replace a proposal
+     *
      * PUT /api/v1/proposals/{proposal}: replaces the whole proposal, document included (ReplaceProposalRequest).
      * The replaced document is removed from storage; it was never graded.
      */
@@ -82,6 +108,8 @@ class ProposalController extends APIController
     }
 
     /**
+     * Update a proposal
+     *
      * PATCH /api/v1/proposals/{proposal}: changes only the fields that were sent (UpdateProposalRequest).
      */
     public function update(UpdateProposalRequest $request, Proposal $proposal, ProposalSubmission $submission): ProposalResource|JsonResponse
@@ -106,6 +134,8 @@ class ProposalController extends APIController
     }
 
     /**
+     * Delete a proposal
+     *
      * DELETE /api/v1/proposals/{proposal}: an administrator archives any proposal; a proponent may withdraw their own
      * until a scorer is assigned. It is a soft delete, so the audit trail keeps its link. A second DELETE finds
      * nothing and answers 404 (DELETE is idempotent).

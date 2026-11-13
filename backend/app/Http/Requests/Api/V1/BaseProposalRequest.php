@@ -75,7 +75,8 @@ abstract class BaseProposalRequest extends FormRequest
      */
     protected function proponentTransferRules(string $anyAbility): array
     {
-        return $this->user()->tokenCan($anyAbility)
+        // Null-safe (Scribe reads the rules with nobody signed in), and closed when in doubt
+        return $this->user()?->tokenCan($anyAbility)
             ? ['sometimes', 'integer', $this->activeProponent()]
             : ['prohibited'];
     }
@@ -88,6 +89,22 @@ abstract class BaseProposalRequest extends FormRequest
         $id = $this->input('data.relationships.proponent.data.id');
 
         return $id !== null ? User::findOrFail($id) : $this->user();
+    }
+
+    /**
+     * Descriptions and examples for the API documentation (Scribe).
+     *
+     * @return array<string, array{description: string, example?: mixed}>
+     */
+    public function bodyParameters(): array
+    {
+        return [
+            'data.attributes.title' => ['description' => 'The title of the GAD proposal.', 'example' => 'Women in Agriculture Livelihood Training'],
+            'data.attributes.budget' => ['description' => 'The total project budget in pesos.', 'example' => 150000],
+            'data.relationships.office.data.id' => ['description' => 'The id of the active college or office the proposal is filed under.', 'example' => 4],
+            'data.relationships.proponent.data.id' => ['description' => 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.', 'example' => 3],
+            'file' => ['description' => 'The proposal document: a Word .docx file.'],
+        ];
     }
 
     /**

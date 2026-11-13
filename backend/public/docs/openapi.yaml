@@ -1,0 +1,1434 @@
+openapi: 3.0.3
+info:
+  title: 'WGAD Scoring System API Documentation'
+  description: 'REST API (version 1) of the WGAD Flow GAD proposal scoring system: proposals, proponents and accounts.'
+  version: 1.0.0
+servers:
+  -
+    url: 'http://127.0.0.1:8000'
+tags:
+  -
+    name: Authentication
+    description: "\nRegister, log in, read the signed-in user, refresh and log out.\n\nToken authentication for the REST API. The API is stateless: after login the client sends the JWT back as\n\"Authorization: Bearer <token>\" on every request. Logout and refresh put the old token on the blacklist."
+  -
+    name: Proponents
+    description: "\nRead-only view of the proponents behind the proposals you may see.\n\nRead-only view of proponents: users who submitted at least one proposal the signed-in user may see.\nSeparate from user management (admins only), so public proponent data and account data stay apart."
+  -
+    name: Proposals
+    description: "\nSubmit, read, change and withdraw GAD proposals.\n\nVersion 1 of the proposals API (/api/v1/proposals), for API clients such as Postman or a mobile app.\nThe React app keeps using its own session-based routes in routes/api.php."
+  -
+    name: 'User Proposals'
+    description: "\nThe proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.\n\nThe proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as \"the proposals that\nbelong to user {user}\". Every ProposalFilter parameter works here, and every write asks the same\nV1\\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs."
+  -
+    name: Users
+    description: "\nAccount management for administrators (user:* abilities).\n\nAccount management for administrators: list, create, show, replace, update and delete accounts. Separate from\nthe read-only proponents view. Every change goes through AccountChanges, the same rules as the web admin page."
+components:
+  securitySchemes:
+    default:
+      type: http
+      scheme: bearer
+      description: 'Log in with <code>POST /api/v1/auth/login</code> and paste the <code>access_token</code> here. Tokens expire after 60 minutes; <code>POST /api/v1/auth/refresh</code> gives a new one.'
+security:
+  -
+    default: []
+paths:
+  /api/v1/auth/register:
+    post:
+      summary: Register
+      operationId: register
+      description: "POST /api/v1/auth/register. Unlike a plain sign-up, no token is returned: an administrator must approve\nthe account first (the same rule as the web registration form)."
+      parameters: []
+      responses: {  }
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: 'Must not be greater than 255 characters.'
+                  example: b
+                email:
+                  type: string
+                  description: 'Must be a valid email address. Must not be greater than 255 characters.'
+                  example: zbailey@example.net
+                role:
+                  type: string
+                  description: ''
+                  example: scorer
+                  enum:
+                    - sender
+                    - scorer
+                office_id:
+                  type: string
+                  description: 'This field is required when <code>role</code> is <code>sender</code>. Must match an existing stored value.'
+                  example: null
+                  nullable: true
+                password:
+                  type: string
+                  description: ''
+                  example: architecto
+                privacy_consent:
+                  type: boolean
+                  description: 'Must be accepted.'
+                  example: true
+              required:
+                - name
+                - email
+                - role
+                - password
+                - privacy_consent
+      security: []
+  /api/v1/auth/login:
+    post:
+      summary: 'Log in'
+      operationId: logIn
+      description: 'POST /api/v1/auth/login: 401 for wrong credentials or an unapproved account, 429 after too many failures.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  description: 'Must be a valid email address.'
+                  example: gbailey@example.net
+                password:
+                  type: string
+                  description: ''
+                  example: '|]|{+-'
+              required:
+                - email
+                - password
+      security: []
+  /api/v1/auth/me:
+    get:
+      summary: 'Signed-in user'
+      operationId: signedInUser
+      description: 'GET /api/v1/auth/me: the user that owns the Bearer token.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Authentication
+  /api/v1/auth/refresh:
+    post:
+      summary: 'Refresh the token'
+      operationId: refreshTheToken
+      description: 'POST /api/v1/auth/refresh: blacklists the current token and returns a new one.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Authentication
+  /api/v1/auth/logout:
+    post:
+      summary: 'Log out'
+      operationId: logOut
+      description: 'POST /api/v1/auth/logout: blacklists the token so it can never be used again.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Authentication
+  /api/v1/proponents:
+    get:
+      summary: 'List proponents'
+      operationId: listProponents
+      description: 'GET /api/v1/proponents, 15 per page, with the filters and sorting from the URL (`?name=*cruz*&sort=name`).'
+      parameters:
+        -
+          in: query
+          name: name
+          description: 'Filter by name. Use `*` as a wildcard.'
+          example: '*cruz*'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by name. Use `*` as a wildcard.'
+            example: '*cruz*'
+        -
+          in: query
+          name: email
+          description: 'Filter by e-mail. Use `*` as a wildcard.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'Filter by e-mail. Use `*` as a wildcard.'
+            example: null
+        -
+          in: query
+          name: id
+          description: 'One or more user ids, comma separated.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'One or more user ids, comma separated.'
+            example: null
+        -
+          in: query
+          name: officeId
+          description: 'One or more office ids, comma separated.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'One or more office ids, comma separated.'
+            example: null
+        -
+          in: query
+          name: createdAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: sort
+          description: 'Sort by name, email, createdAt or updatedAt. Prefix with - for descending.'
+          example: name
+          required: false
+          schema:
+            type: string
+            description: 'Sort by name, email, createdAt or updatedAt. Prefix with - for descending.'
+            example: name
+        -
+          in: query
+          name: page
+          description: 'The page number (15 per page).'
+          example: 1
+          required: false
+          schema:
+            type: integer
+            description: 'The page number (15 per page).'
+            example: 1
+        -
+          in: query
+          name: include
+          description: "Add each proponent's proposals (only those you may see)."
+          example: proposals
+          required: false
+          schema:
+            type: string
+            description: "Add each proponent's proposals (only those you may see)."
+            example: proposals
+      responses: {  }
+      tags:
+        - Proponents
+  '/api/v1/proponents/{id}':
+    get:
+      summary: 'Show a proponent'
+      operationId: showAProponent
+      description: 'GET /api/v1/proponents/{proponent}. A user outside the visible set is reported as not found.'
+      parameters:
+        -
+          in: query
+          name: include
+          description: "Add the proponent's proposals (only those you may see)."
+          example: proposals
+          required: false
+          schema:
+            type: string
+            description: "Add the proponent's proposals (only those you may see)."
+            example: proposals
+      responses: {  }
+      tags:
+        - Proponents
+    parameters:
+      -
+        in: path
+        name: id
+        description: 'The ID of the proponent.'
+        example: architecto
+        required: true
+        schema:
+          type: string
+  /api/v1/proposals:
+    get:
+      summary: 'List proposals'
+      operationId: listProposals
+      description: "GET /api/v1/proposals: the proposals the signed-in user may see, 15 per page (?page=2 for the next page),\nnarrowed by the filters in the URL (`?status=finished&title=*women*&include=proponent`)."
+      parameters:
+        -
+          in: query
+          name: status
+          description: 'Filter by status: pending, now_grading or finished. Use a comma for several.'
+          example: 'pending,finished'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by status: pending, now_grading or finished. Use a comma for several.'
+            example: 'pending,finished'
+        -
+          in: query
+          name: rating
+          description: 'Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.'
+          example: gender_responsive
+          required: false
+          schema:
+            type: string
+            description: 'Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.'
+            example: gender_responsive
+        -
+          in: query
+          name: title
+          description: 'Filter by title. Use `*` as a wildcard.'
+          example: '*women*'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by title. Use `*` as a wildcard.'
+            example: '*women*'
+        -
+          in: query
+          name: officeId
+          description: 'One or more office ids, comma separated.'
+          example: '4'
+          required: false
+          schema:
+            type: string
+            description: 'One or more office ids, comma separated.'
+            example: '4'
+        -
+          in: query
+          name: budget
+          description: 'A minimum budget, or a range as from,to.'
+          example: '10000,500000'
+          required: false
+          schema:
+            type: string
+            description: 'A minimum budget, or a range as from,to.'
+            example: '10000,500000'
+        -
+          in: query
+          name: submittedAt
+          description: 'A date, or a range as from,to.'
+          example: '2026-01-01,2026-12-31'
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: '2026-01-01,2026-12-31'
+        -
+          in: query
+          name: createdAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: updatedAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: sort
+          description: 'Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.'
+          example: '-submittedAt'
+          required: false
+          schema:
+            type: string
+            description: 'Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.'
+            example: '-submittedAt'
+        -
+          in: query
+          name: include
+          description: 'Related data to add: proponent, office, scorer.'
+          example: 'proponent,office'
+          required: false
+          schema:
+            type: string
+            description: 'Related data to add: proponent, office, scorer.'
+            example: 'proponent,office'
+        -
+          in: query
+          name: page
+          description: 'The page number (15 per page).'
+          example: 1
+          required: false
+          schema:
+            type: integer
+            description: 'The page number (15 per page).'
+            example: 1
+      responses: {  }
+      tags:
+        - Proposals
+    post:
+      summary: 'Submit a proposal'
+      operationId: submitAProposal
+      description: "POST /api/v1/proposals: validated by StoreProposalRequest, then submitted like a web submission (stored on the\nprivate disk, audited, administrators notified). Answers 201 Created with the new proposal."
+      parameters: []
+      responses: {  }
+      tags:
+        - Proposals
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                      required:
+                        - title
+                        - budget
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                              required:
+                                - id
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else. Must match an existing stored value.'
+                                  example: 3
+                                  enum:
+                                    - ''
+                  required:
+                    - attributes
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+                - file
+  '/api/v1/proposals/{id}':
+    get:
+      summary: 'Show a proposal'
+      operationId: showAProposal
+      description: "GET /api/v1/proposals/{proposal}: one proposal. Route model binding answers 404 for an unknown id, and the\npolicy answers 403 for someone else's proposal (knowing an id is not permission to read it)."
+      parameters:
+        -
+          in: query
+          name: include
+          description: 'Related data to add: proponent, office, scorer.'
+          example: 'proponent,office'
+          required: false
+          schema:
+            type: string
+            description: 'Related data to add: proponent, office, scorer.'
+            example: 'proponent,office'
+      responses: {  }
+      tags:
+        - Proposals
+    delete:
+      summary: 'Delete a proposal'
+      operationId: deleteAProposal
+      description: "DELETE /api/v1/proposals/{proposal}: an administrator archives any proposal; a proponent may withdraw their own\nuntil a scorer is assigned. It is a soft delete, so the audit trail keeps its link. A second DELETE finds\nnothing and answers 404 (DELETE is idempotent)."
+      parameters: []
+      responses: {  }
+      tags:
+        - Proposals
+    patch:
+      summary: 'Update a proposal'
+      operationId: updateAProposal
+      description: 'PATCH /api/v1/proposals/{proposal}: changes only the fields that were sent (UpdateProposalRequest).'
+      parameters: []
+      responses: {  }
+      tags:
+        - Proposals
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: null
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: string
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+                                  example: 3
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+    parameters:
+      -
+        in: path
+        name: id
+        description: 'The ID of the proposal.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  '/api/v1/proposals/{proposal_id}':
+    put:
+      summary: 'Replace a proposal'
+      operationId: replaceAProposal
+      description: "PUT /api/v1/proposals/{proposal}: replaces the whole proposal, document included (ReplaceProposalRequest).\nThe replaced document is removed from storage; it was never graded."
+      parameters: []
+      responses: {  }
+      tags:
+        - Proposals
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                      required:
+                        - title
+                        - budget
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                              required:
+                                - id
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: string
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+                                  example: 3
+                  required:
+                    - attributes
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+                - file
+    parameters:
+      -
+        in: path
+        name: proposal_id
+        description: 'The ID of the proposal.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  '/api/v1/users/{user_id}/proposals':
+    get:
+      summary: "List a user's proposals"
+      operationId: listAUsersProposals
+      description: "GET /api/v1/users/{user}/proposals: only the ones the signed-in user may see; a proponent outside that set\nis reported as not found."
+      parameters:
+        -
+          in: query
+          name: status
+          description: 'Filter by status: pending, now_grading or finished. Use a comma for several.'
+          example: 'pending,finished'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by status: pending, now_grading or finished. Use a comma for several.'
+            example: 'pending,finished'
+        -
+          in: query
+          name: rating
+          description: 'Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.'
+          example: gender_responsive
+          required: false
+          schema:
+            type: string
+            description: 'Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.'
+            example: gender_responsive
+        -
+          in: query
+          name: title
+          description: 'Filter by title. Use `*` as a wildcard.'
+          example: '*women*'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by title. Use `*` as a wildcard.'
+            example: '*women*'
+        -
+          in: query
+          name: officeId
+          description: 'One or more office ids, comma separated.'
+          example: '4'
+          required: false
+          schema:
+            type: string
+            description: 'One or more office ids, comma separated.'
+            example: '4'
+        -
+          in: query
+          name: budget
+          description: 'A minimum budget, or a range as from,to.'
+          example: '10000,500000'
+          required: false
+          schema:
+            type: string
+            description: 'A minimum budget, or a range as from,to.'
+            example: '10000,500000'
+        -
+          in: query
+          name: submittedAt
+          description: 'A date, or a range as from,to.'
+          example: '2026-01-01,2026-12-31'
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: '2026-01-01,2026-12-31'
+        -
+          in: query
+          name: createdAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: updatedAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: sort
+          description: 'Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.'
+          example: '-submittedAt'
+          required: false
+          schema:
+            type: string
+            description: 'Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.'
+            example: '-submittedAt'
+        -
+          in: query
+          name: include
+          description: 'Related data to add: proponent, office, scorer.'
+          example: 'proponent,office'
+          required: false
+          schema:
+            type: string
+            description: 'Related data to add: proponent, office, scorer.'
+            example: 'proponent,office'
+        -
+          in: query
+          name: page
+          description: 'The page number (15 per page).'
+          example: 1
+          required: false
+          schema:
+            type: integer
+            description: 'The page number (15 per page).'
+            example: 1
+      responses: {  }
+      tags:
+        - 'User Proposals'
+    post:
+      summary: 'Submit a proposal for a user'
+      operationId: submitAProposalForAUser
+      description: "POST /api/v1/users/{user}/proposals: submit a proposal for {user} (StoreProposalRequest takes the proponent\nfrom the URL, so a proponent may only post to their own URL)."
+      parameters: []
+      responses: {  }
+      tags:
+        - 'User Proposals'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                      required:
+                        - title
+                        - budget
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                              required:
+                                - id
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else. Must match an existing stored value.'
+                                  example: 3
+                                  enum:
+                                    - ''
+                  required:
+                    - attributes
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+                - file
+    parameters:
+      -
+        in: path
+        name: user_id
+        description: 'The ID of the user.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  '/api/v1/users/{user_id}/proposals/{id}':
+    delete:
+      summary: "Delete a user's proposal"
+      operationId: deleteAUsersProposal
+      description: 'DELETE /api/v1/users/{user}/proposals/{proposal}'
+      parameters: []
+      responses: {  }
+      tags:
+        - 'User Proposals'
+    patch:
+      summary: "Update a user's proposal"
+      operationId: updateAUsersProposal
+      description: 'PATCH /api/v1/users/{user}/proposals/{proposal}'
+      parameters: []
+      responses: {  }
+      tags:
+        - 'User Proposals'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: null
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: string
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+                                  example: 3
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+    parameters:
+      -
+        in: path
+        name: user_id
+        description: 'The ID of the user.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+      -
+        in: path
+        name: id
+        description: 'The ID of the proposal.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  '/api/v1/users/{user_id}/proposals/{proposal_id}':
+    put:
+      summary: "Replace a user's proposal"
+      operationId: replaceAUsersProposal
+      description: 'PUT /api/v1/users/{user}/proposals/{proposal}'
+      parameters: []
+      responses: {  }
+      tags:
+        - 'User Proposals'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        title:
+                          type: string
+                          description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+                          example: 'Women in Agriculture Livelihood Training'
+                        budget:
+                          type: number
+                          description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+                          example: 150000.0
+                      required:
+                        - title
+                        - budget
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+                                  example: 4
+                              required:
+                                - id
+                        proponent:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: string
+                                  description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+                                  example: 3
+                  required:
+                    - attributes
+                file:
+                  type: string
+                  format: binary
+                  description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+              required:
+                - data
+                - file
+    parameters:
+      -
+        in: path
+        name: user_id
+        description: 'The ID of the user.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+      -
+        in: path
+        name: proposal_id
+        description: 'The ID of the proposal.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  /api/v1/users:
+    get:
+      summary: 'List accounts'
+      operationId: listAccounts
+      description: 'GET /api/v1/users: every account, with the filters and sorting from the URL (`?role=scorer&isActive=0&sort=name`).'
+      parameters:
+        -
+          in: query
+          name: name
+          description: 'Filter by name. Use `*` as a wildcard.'
+          example: '*cruz*'
+          required: false
+          schema:
+            type: string
+            description: 'Filter by name. Use `*` as a wildcard.'
+            example: '*cruz*'
+        -
+          in: query
+          name: email
+          description: 'Filter by e-mail. Use `*` as a wildcard.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'Filter by e-mail. Use `*` as a wildcard.'
+            example: null
+        -
+          in: query
+          name: id
+          description: 'One or more user ids, comma separated.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'One or more user ids, comma separated.'
+            example: null
+        -
+          in: query
+          name: officeId
+          description: 'One or more office ids, comma separated.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'One or more office ids, comma separated.'
+            example: null
+        -
+          in: query
+          name: createdAt
+          description: 'A date, or a range as from,to.'
+          example: null
+          required: false
+          schema:
+            type: string
+            description: 'A date, or a range as from,to.'
+            example: null
+        -
+          in: query
+          name: sort
+          description: 'Sort by name, email, createdAt or updatedAt. Prefix with - for descending.'
+          example: name
+          required: false
+          schema:
+            type: string
+            description: 'Sort by name, email, createdAt or updatedAt. Prefix with - for descending.'
+            example: name
+        -
+          in: query
+          name: page
+          description: 'The page number (15 per page).'
+          example: 1
+          required: false
+          schema:
+            type: integer
+            description: 'The page number (15 per page).'
+            example: 1
+        -
+          in: query
+          name: role
+          description: 'Filter by role: admin, scorer, sender.'
+          example: scorer
+          required: false
+          schema:
+            type: string
+            description: 'Filter by role: admin, scorer, sender.'
+            example: scorer
+        -
+          in: query
+          name: isActive
+          description: '1 for active accounts, 0 for pending or deactivated ones.'
+          example: false
+          required: false
+          schema:
+            type: boolean
+            description: '1 for active accounts, 0 for pending or deactivated ones.'
+            example: false
+      responses: {  }
+      tags:
+        - Users
+    post:
+      summary: 'Create an account'
+      operationId: createAnAccount
+      description: 'POST /api/v1/users: an account created by an administrator is active unless isActive is false.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        name:
+                          type: string
+                          description: 'Full name. Must not be greater than 255 characters.'
+                          example: 'Lea Bautista'
+                        email:
+                          type: string
+                          description: 'Unique login e-mail, in lowercase. Must be a valid email address. Must not be greater than 255 characters.'
+                          example: lea.bautista@minsu.edu.ph
+                        role:
+                          type: string
+                          description: 'admin, scorer or sender (proponent).'
+                          example: sender
+                          enum:
+                            - admin
+                            - scorer
+                            - sender
+                        isActive:
+                          type: boolean
+                          description: 'Whether the account may log in. New accounts are active unless this is false.'
+                          example: true
+                        password:
+                          type: string
+                          description: 'At least 10 characters with upper- and lowercase letters, a number and a symbol.'
+                          example: 'Bongabong#2026'
+                      required:
+                        - name
+                        - email
+                        - role
+                        - password
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The college or office (required for proponents). This field is required when <code>data.attributes.role</code> is <code>sender</code>. Must match an existing stored value.'
+                                  example: 4
+                                  nullable: true
+                  required:
+                    - attributes
+              required:
+                - data
+  '/api/v1/users/{id}':
+    get:
+      summary: 'Show an account'
+      operationId: showAnAccount
+      description: 'GET /api/v1/users/{user}: ?include=proposals adds the proposals the account submitted.'
+      parameters:
+        -
+          in: query
+          name: include
+          description: 'Add the proposals the account submitted.'
+          example: proposals
+          required: false
+          schema:
+            type: string
+            description: 'Add the proposals the account submitted.'
+            example: proposals
+      responses: {  }
+      tags:
+        - Users
+    delete:
+      summary: 'Delete an account'
+      operationId: deleteAnAccount
+      description: "DELETE /api/v1/users/{user}: only an account with no proposals behind it (for example a rejected\nregistration). Deleting a proponent would delete their proposals, so those accounts are deactivated instead."
+      parameters: []
+      responses: {  }
+      tags:
+        - Users
+    patch:
+      summary: 'Update an account'
+      operationId: updateAnAccount
+      description: 'PATCH /api/v1/users/{user}: only the fields that were sent change.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: null
+                      properties:
+                        name:
+                          type: string
+                          description: 'Full name. Must not be greater than 255 characters.'
+                          example: 'Lea Bautista'
+                        email:
+                          type: string
+                          description: 'Unique login e-mail, in lowercase. Must be a valid email address. Must not be greater than 255 characters.'
+                          example: lea.bautista@minsu.edu.ph
+                        role:
+                          type: string
+                          description: 'admin, scorer or sender (proponent).'
+                          example: sender
+                          enum:
+                            - admin
+                            - scorer
+                            - sender
+                        isActive:
+                          type: boolean
+                          description: 'Whether the account may log in. New accounts are active unless this is false.'
+                          example: true
+                        password:
+                          type: string
+                          description: 'At least 10 characters with upper- and lowercase letters, a number and a symbol.'
+                          example: 'Bongabong#2026'
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The college or office (required for proponents). This field is required when <code>data.attributes.role</code> is <code>sender</code>. Must match an existing stored value.'
+                                  example: 4
+                                  nullable: true
+              required:
+                - data
+    parameters:
+      -
+        in: path
+        name: id
+        description: 'The ID of the user.'
+        example: 16
+        required: true
+        schema:
+          type: integer
+  '/api/v1/users/{user_id}':
+    put:
+      summary: 'Replace an account'
+      operationId: replaceAnAccount
+      description: 'PUT /api/v1/users/{user}: replaces the whole account; every field is required.'
+      parameters: []
+      responses: {  }
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: ''
+                  example: []
+                  properties:
+                    attributes:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        name:
+                          type: string
+                          description: 'Full name. Must not be greater than 255 characters.'
+                          example: 'Lea Bautista'
+                        email:
+                          type: string
+                          description: 'Unique login e-mail, in lowercase. Must be a valid email address. Must not be greater than 255 characters.'
+                          example: lea.bautista@minsu.edu.ph
+                        role:
+                          type: string
+                          description: 'admin, scorer or sender (proponent).'
+                          example: sender
+                          enum:
+                            - admin
+                            - scorer
+                            - sender
+                        isActive:
+                          type: boolean
+                          description: 'Whether the account may log in. New accounts are active unless this is false.'
+                          example: true
+                        password:
+                          type: string
+                          description: 'At least 10 characters with upper- and lowercase letters, a number and a symbol.'
+                          example: 'Bongabong#2026'
+                      required:
+                        - name
+                        - email
+                        - role
+                        - password
+                    relationships:
+                      type: object
+                      description: ''
+                      example: []
+                      properties:
+                        office:
+                          type: object
+                          description: ''
+                          example: []
+                          properties:
+                            data:
+                              type: object
+                              description: ''
+                              example: []
+                              properties:
+                                id:
+                                  type: integer
+                                  description: 'The college or office (required for proponents). This field is required when <code>data.attributes.role</code> is <code>sender</code>. Must match an existing stored value.'
+                                  example: 4
+                                  nullable: true
+                  required:
+                    - attributes
+              required:
+                - data
+    parameters:
+      -
+        in: path
+        name: user_id
+        description: 'The ID of the user.'
+        example: 16
+        required: true
+        schema:
+          type: integer

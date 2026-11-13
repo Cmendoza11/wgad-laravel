@@ -43,13 +43,13 @@ class StoreProposalRequest extends BaseProposalRequest
         $user = $this->user();
         $proponentRules = ['integer', $this->activeProponent()];
 
-        if ($user->tokenCan(Abilities::CreateProposal)) {
+        if ($user?->tokenCan(Abilities::CreateProposal)) {
             // Submitting on someone's behalf: say for whom
             array_unshift($proponentRules, 'required');
         } else {
-            // Only the "own" ability: the proponent, when named, must be the signed-in user
+            // Deny by default: the proponent, when named, must be the signed-in user (null-safe for Scribe)
             array_unshift($proponentRules, 'sometimes');
-            $proponentRules[] = Rule::in([$user->id]);
+            $proponentRules[] = Rule::in([$user?->id]);
         }
 
         return [

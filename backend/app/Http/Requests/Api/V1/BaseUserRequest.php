@@ -58,6 +58,23 @@ abstract class BaseUserRequest extends FormRequest
     }
 
     /**
+     * Descriptions and examples for the API documentation (Scribe).
+     *
+     * @return array<string, array{description: string, example?: mixed}>
+     */
+    public function bodyParameters(): array
+    {
+        return [
+            'data.attributes.name' => ['description' => 'Full name.', 'example' => 'Lea Bautista'],
+            'data.attributes.email' => ['description' => 'Unique login e-mail, in lowercase.', 'example' => 'lea.bautista@minsu.edu.ph'],
+            'data.attributes.role' => ['description' => 'admin, scorer or sender (proponent).', 'example' => 'sender'],
+            'data.attributes.isActive' => ['description' => 'Whether the account may log in. New accounts are active unless this is false.', 'example' => true],
+            'data.attributes.password' => ['description' => 'At least 10 characters with upper- and lowercase letters, a number and a symbol.', 'example' => 'Bongabong#2026'],
+            'data.relationships.office.data.id' => ['description' => 'The college or office (required for proponents).', 'example' => 4],
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function attributeRules(string $presence): array

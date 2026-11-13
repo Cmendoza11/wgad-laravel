@@ -1,0 +1,1286 @@
+{
+    "variable": [
+        {
+            "id": "baseUrl",
+            "key": "baseUrl",
+            "type": "string",
+            "name": "string",
+            "value": "http:\/\/127.0.0.1:8000"
+        }
+    ],
+    "info": {
+        "name": "WGAD Scoring System API Documentation",
+        "_postman_id": "6f75772c-ceaf-4ef7-9e9e-621c7043ed4b",
+        "description": "REST API (version 1) of the WGAD Flow GAD proposal scoring system: proposals, proponents and accounts.",
+        "schema": "https:\/\/schema.getpostman.com\/json\/collection\/v2.1.0\/collection.json"
+    },
+    "item": [
+        {
+            "name": "Authentication",
+            "description": "\nRegister, log in, read the signed-in user, refresh and log out.\n\nToken authentication for the REST API. The API is stateless: after login the client sends the JWT back as\n\"Authorization: Bearer <token>\" on every request. Logout and refresh put the old token on the blacklist.",
+            "item": [
+                {
+                    "name": "Register",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/register",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/register"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"name\":\"b\",\"email\":\"zbailey@example.net\",\"role\":\"scorer\",\"password\":\"architecto\",\"privacy_consent\":true}"
+                        },
+                        "description": "POST \/api\/v1\/auth\/register. Unlike a plain sign-up, no token is returned: an administrator must approve\nthe account first (the same rule as the web registration form).",
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Log in",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/login",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/login"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"email\":\"gbailey@example.net\",\"password\":\"|]|{+-\"}"
+                        },
+                        "description": "POST \/api\/v1\/auth\/login: 401 for wrong credentials or an unapproved account, 429 after too many failures.",
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Signed-in user",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/me",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/me"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/auth\/me: the user that owns the Bearer token."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Refresh the token",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/refresh",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/refresh"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "POST \/api\/v1\/auth\/refresh: blacklists the current token and returns a new one."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Log out",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/auth\/logout",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/auth\/logout"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "POST \/api\/v1\/auth\/logout: blacklists the token so it can never be used again."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Proponents",
+            "description": "\nRead-only view of the proponents behind the proposals you may see.\n\nRead-only view of proponents: users who submitted at least one proposal the signed-in user may see.\nSeparate from user management (admins only), so public proponent data and account data stay apart.",
+            "item": [
+                {
+                    "name": "List proponents",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proponents",
+                            "query": [
+                                {
+                                    "key": "name",
+                                    "value": "*cruz*",
+                                    "description": "Filter by name. Use `*` as a wildcard.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "",
+                                    "description": "Filter by e-mail. Use `*` as a wildcard.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "id",
+                                    "value": "",
+                                    "description": "One or more user ids, comma separated.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "officeId",
+                                    "value": "",
+                                    "description": "One or more office ids, comma separated.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "name",
+                                    "description": "Sort by name, email, createdAt or updatedAt. Prefix with - for descending.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "The page number (15 per page).",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "proposals",
+                                    "description": "Add each proponent's proposals (only those you may see).",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/proponents?name=%2Acruz%2A&email=&id=&officeId=&createdAt=&sort=name&page=1&include=proposals"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/proponents, 15 per page, with the filters and sorting from the URL (`?name=*cruz*&sort=name`)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Show a proponent",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proponents\/:id",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "proposals",
+                                    "description": "Add the proponent's proposals (only those you may see).",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/proponents\/:id?include=proposals",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": "architecto",
+                                    "description": "The ID of the proponent."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/proponents\/{proponent}. A user outside the visible set is reported as not found."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Proposals",
+            "description": "\nSubmit, read, change and withdraw GAD proposals.\n\nVersion 1 of the proposals API (\/api\/v1\/proposals), for API clients such as Postman or a mobile app.\nThe React app keeps using its own session-based routes in routes\/api.php.",
+            "item": [
+                {
+                    "name": "List proposals",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals",
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "pending,finished",
+                                    "description": "Filter by status: pending, now_grading or finished. Use a comma for several.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "rating",
+                                    "value": "gender_responsive",
+                                    "description": "Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "title",
+                                    "value": "*women*",
+                                    "description": "Filter by title. Use `*` as a wildcard.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "officeId",
+                                    "value": "4",
+                                    "description": "One or more office ids, comma separated.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "budget",
+                                    "value": "10000,500000",
+                                    "description": "A minimum budget, or a range as from,to.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "submittedAt",
+                                    "value": "2026-01-01,2026-12-31",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "updatedAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "-submittedAt",
+                                    "description": "Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "proponent,office",
+                                    "description": "Related data to add: proponent, office, scorer.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "The page number (15 per page).",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals?status=pending%2Cfinished&rating=gender_responsive&title=%2Awomen%2A&officeId=4&budget=10000%2C500000&submittedAt=2026-01-01%2C2026-12-31&createdAt=&updatedAt=&sort=-submittedAt&include=proponent%2Coffice&page=1"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/proposals: the proposals the signed-in user may see, 15 per page (?page=2 for the next page),\nnarrowed by the filters in the URL (`?status=finished&title=*women*&include=proponent`)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Submit a proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                }
+                            ]
+                        },
+                        "description": "POST \/api\/v1\/proposals: validated by StoreProposalRequest, then submitted like a web submission (stored on the\nprivate disk, audited, administrators notified). Answers 201 Created with the new proposal."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Show a proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals\/:id",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "proponent,office",
+                                    "description": "Related data to add: proponent, office, scorer.",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals\/:id?include=proponent%2Coffice",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/proposals\/{proposal}: one proposal. Route model binding answers 404 for an unknown id, and the\npolicy answers 403 for someone else's proposal (knowing an id is not permission to read it)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Delete a proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals\/:id",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "DELETE \/api\/v1\/proposals\/{proposal}: an administrator archives any proposal; a proponent may withdraw their own\nuntil a scorer is assigned. It is a soft delete, so the audit trail keeps its link. A second DELETE finds\nnothing and answers 404 (DELETE is idempotent)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Replace a proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals\/:proposal_id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals\/:proposal_id",
+                            "variable": [
+                                {
+                                    "id": "proposal_id",
+                                    "key": "proposal_id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                },
+                                {
+                                    "key": "_method",
+                                    "value": "PUT",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "description": "PUT \/api\/v1\/proposals\/{proposal}: replaces the whole proposal, document included (ReplaceProposalRequest).\nThe replaced document is removed from storage; it was never graded."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Update a proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/proposals\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/proposals\/:id",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                },
+                                {
+                                    "key": "_method",
+                                    "value": "PATCH",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "description": "PATCH \/api\/v1\/proposals\/{proposal}: changes only the fields that were sent (UpdateProposalRequest)."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "User Proposals",
+            "description": "\nThe proposals of one proponent, as a nested resource. Same rules as \/api\/v1\/proposals.\n\nThe proposals of one proponent as a nested resource: \/api\/v1\/users\/{user}\/proposals reads as \"the proposals that\nbelong to user {user}\". Every ProposalFilter parameter works here, and every write asks the same\nV1\\ProposalPolicy as \/api\/v1\/proposals, so the rules are identical on both URLs.",
+            "item": [
+                {
+                    "name": "List a user's proposals",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id\/proposals",
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "pending,finished",
+                                    "description": "Filter by status: pending, now_grading or finished. Use a comma for several.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "rating",
+                                    "value": "gender_responsive",
+                                    "description": "Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "title",
+                                    "value": "*women*",
+                                    "description": "Filter by title. Use `*` as a wildcard.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "officeId",
+                                    "value": "4",
+                                    "description": "One or more office ids, comma separated.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "budget",
+                                    "value": "10000,500000",
+                                    "description": "A minimum budget, or a range as from,to.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "submittedAt",
+                                    "value": "2026-01-01,2026-12-31",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "updatedAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "-submittedAt",
+                                    "description": "Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "proponent,office",
+                                    "description": "Related data to add: proponent, office, scorer.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "The page number (15 per page).",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id\/proposals?status=pending%2Cfinished&rating=gender_responsive&title=%2Awomen%2A&officeId=4&budget=10000%2C500000&submittedAt=2026-01-01%2C2026-12-31&createdAt=&updatedAt=&sort=-submittedAt&include=proponent%2Coffice&page=1",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/users\/{user}\/proposals: only the ones the signed-in user may see; a proponent outside that set\nis reported as not found."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Submit a proposal for a user",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id\/proposals",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id\/proposals",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                }
+                            ]
+                        },
+                        "description": "POST \/api\/v1\/users\/{user}\/proposals: submit a proposal for {user} (StoreProposalRequest takes the proponent\nfrom the URL, so a proponent may only post to their own URL)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Delete a user's proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id\/proposals\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id\/proposals\/:id",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                },
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "DELETE \/api\/v1\/users\/{user}\/proposals\/{proposal}"
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Replace a user's proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id\/proposals\/:proposal_id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id\/proposals\/:proposal_id",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                },
+                                {
+                                    "id": "proposal_id",
+                                    "key": "proposal_id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                },
+                                {
+                                    "key": "_method",
+                                    "value": "PUT",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "description": "PUT \/api\/v1\/users\/{user}\/proposals\/{proposal}"
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Update a user's proposal",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id\/proposals\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id\/proposals\/:id",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                },
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the proposal."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "multipart\/form-data"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "data[attributes][title]",
+                                    "value": "Women in Agriculture Livelihood Training",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[attributes][budget]",
+                                    "value": "150000",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][office][data][id]",
+                                    "value": "4",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "data[relationships][proponent][data][id]",
+                                    "value": "3",
+                                    "type": "text",
+                                    "description": ""
+                                },
+                                {
+                                    "key": "file",
+                                    "src": [],
+                                    "type": "file"
+                                },
+                                {
+                                    "key": "_method",
+                                    "value": "PATCH",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "description": "PATCH \/api\/v1\/users\/{user}\/proposals\/{proposal}"
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Users",
+            "description": "\nAccount management for administrators (user:* abilities).\n\nAccount management for administrators: list, create, show, replace, update and delete accounts. Separate from\nthe read-only proponents view. Every change goes through AccountChanges, the same rules as the web admin page.",
+            "item": [
+                {
+                    "name": "List accounts",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users",
+                            "query": [
+                                {
+                                    "key": "name",
+                                    "value": "*cruz*",
+                                    "description": "Filter by name. Use `*` as a wildcard.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "",
+                                    "description": "Filter by e-mail. Use `*` as a wildcard.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "id",
+                                    "value": "",
+                                    "description": "One or more user ids, comma separated.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "officeId",
+                                    "value": "",
+                                    "description": "One or more office ids, comma separated.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "A date, or a range as from,to.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "name",
+                                    "description": "Sort by name, email, createdAt or updatedAt. Prefix with - for descending.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "The page number (15 per page).",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "role",
+                                    "value": "scorer",
+                                    "description": "Filter by role: admin, scorer, sender.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "isActive",
+                                    "value": "",
+                                    "description": "1 for active accounts, 0 for pending or deactivated ones.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/users?name=%2Acruz%2A&email=&id=&officeId=&createdAt=&sort=name&page=1&role=scorer&isActive="
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/users: every account, with the filters and sorting from the URL (`?role=scorer&isActive=0&sort=name`)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Create an account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"data\":{\"attributes\":{\"name\":\"Lea Bautista\",\"email\":\"lea.bautista@minsu.edu.ph\",\"role\":\"sender\",\"isActive\":true,\"password\":\"Bongabong#2026\"},\"relationships\":{\"office\":{\"data\":{\"id\":4}}}}}"
+                        },
+                        "description": "POST \/api\/v1\/users: an account created by an administrator is active unless isActive is false."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Show an account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:id",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "proposals",
+                                    "description": "Add the proposals the account submitted.",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:id?include=proposals",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "GET \/api\/v1\/users\/{user}: ?include=proposals adds the proposals the account submitted."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Delete an account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:id",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "DELETE \/api\/v1\/users\/{user}: only an account with no proposals behind it (for example a rejected\nregistration). Deleting a proponent would delete their proposals, so those accounts are deactivated instead."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Replace an account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:user_id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:user_id",
+                            "variable": [
+                                {
+                                    "id": "user_id",
+                                    "key": "user_id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"data\":{\"attributes\":{\"name\":\"Lea Bautista\",\"email\":\"lea.bautista@minsu.edu.ph\",\"role\":\"sender\",\"isActive\":true,\"password\":\"Bongabong#2026\"},\"relationships\":{\"office\":{\"data\":{\"id\":4}}}}}"
+                        },
+                        "description": "PUT \/api\/v1\/users\/{user}: replaces the whole account; every field is required."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Update an account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api\/v1\/users\/:id",
+                            "query": [],
+                            "raw": "{{baseUrl}}\/api\/v1\/users\/:id",
+                            "variable": [
+                                {
+                                    "id": "id",
+                                    "key": "id",
+                                    "value": 16,
+                                    "description": "The ID of the user."
+                                }
+                            ]
+                        },
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application\/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application\/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"data\":{\"attributes\":{\"name\":\"Lea Bautista\",\"email\":\"lea.bautista@minsu.edu.ph\",\"role\":\"sender\",\"isActive\":true,\"password\":\"Bongabong#2026\"},\"relationships\":{\"office\":{\"data\":{\"id\":4}}}}}"
+                        },
+                        "description": "PATCH \/api\/v1\/users\/{user}: only the fields that were sent change."
+                    },
+                    "response": []
+                }
+            ]
+        }
+    ],
+    "auth": {
+        "type": "bearer",
+        "bearer": [
+            {
+                "key": "Authorization",
+                "type": "string"
+            }
+        ]
+    }
+}

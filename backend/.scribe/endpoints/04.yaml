@@ -1,0 +1,877 @@
+name: 'User Proposals'
+description: |-
+
+  The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+  The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+  belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+  V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+endpoints:
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: 'api/v1/users/{user_id}/proposals'
+    metadata:
+      custom: []
+      groupName: 'User Proposals'
+      groupDescription: |-
+
+        The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+        The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+        belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+        V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+      subgroup: ''
+      subgroupDescription: ''
+      title: "List a user's proposals"
+      description: |-
+        GET /api/v1/users/{user}/proposals: only the ones the signed-in user may see; a proponent outside that set
+        is reported as not found.
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      user_id:
+        custom: []
+        name: user_id
+        description: 'The ID of the user.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      user_id: 16
+    queryParameters:
+      status:
+        custom: []
+        name: status
+        description: 'Filter by status: pending, now_grading or finished. Use a comma for several.'
+        required: false
+        example: 'pending,finished'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      rating:
+        custom: []
+        name: rating
+        description: 'Filter by GAD rating: invisible, conditional_pass, gender_sensitive or gender_responsive.'
+        required: false
+        example: gender_responsive
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      title:
+        custom: []
+        name: title
+        description: 'Filter by title. Use `*` as a wildcard.'
+        required: false
+        example: '*women*'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      officeId:
+        custom: []
+        name: officeId
+        description: 'One or more office ids, comma separated.'
+        required: false
+        example: '4'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      budget:
+        custom: []
+        name: budget
+        description: 'A minimum budget, or a range as from,to.'
+        required: false
+        example: '10000,500000'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      submittedAt:
+        custom: []
+        name: submittedAt
+        description: 'A date, or a range as from,to.'
+        required: false
+        example: '2026-01-01,2026-12-31'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      createdAt:
+        custom: []
+        name: createdAt
+        description: 'A date, or a range as from,to.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      updatedAt:
+        custom: []
+        name: updatedAt
+        description: 'A date, or a range as from,to.'
+        required: false
+        example: null
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      sort:
+        custom: []
+        name: sort
+        description: 'Sort by title, status, budget, revision, totalScore, submittedAt, returnedAt, createdAt or updatedAt. Prefix with - for descending.'
+        required: false
+        example: '-submittedAt'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      include:
+        custom: []
+        name: include
+        description: 'Related data to add: proponent, office, scorer.'
+        required: false
+        example: 'proponent,office'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      page:
+        custom: []
+        name: page
+        description: 'The page number (15 per page).'
+        required: false
+        example: 1
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanQueryParameters:
+      status: 'pending,finished'
+      rating: gender_responsive
+      title: '*women*'
+      officeId: '4'
+      budget: '10000,500000'
+      submittedAt: '2026-01-01,2026-12-31'
+      sort: '-submittedAt'
+      include: 'proponent,office'
+      page: 1
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/users/{user_id}/proposals'
+    metadata:
+      custom: []
+      groupName: 'User Proposals'
+      groupDescription: |-
+
+        The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+        The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+        belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+        V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Submit a proposal for a user'
+      description: |-
+        POST /api/v1/users/{user}/proposals: submit a proposal for {user} (StoreProposalRequest takes the proponent
+        from the URL, so a proponent may only post to their own URL).
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: multipart/form-data
+      Accept: application/json
+    urlParameters:
+      user_id:
+        custom: []
+        name: user_id
+        description: 'The ID of the user.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      user_id: 16
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      data:
+        custom: []
+        name: data
+        description: ''
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes:
+        custom: []
+        name: data.attributes
+        description: ''
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.title:
+        custom: []
+        name: data.attributes.title
+        description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+        required: true
+        example: 'Women in Agriculture Livelihood Training'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.budget:
+        custom: []
+        name: data.attributes.budget
+        description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+        required: true
+        example: 150000.0
+        type: number
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data:
+        custom: []
+        name: data.relationships.office.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office:
+        custom: []
+        name: data.relationships.office
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships:
+        custom: []
+        name: data.relationships
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data.id:
+        custom: []
+        name: data.relationships.office.data.id
+        description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+        required: true
+        example: 4
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data:
+        custom: []
+        name: data.relationships.proponent.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent:
+        custom: []
+        name: data.relationships.proponent
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data.id:
+        custom: []
+        name: data.relationships.proponent.data.id
+        description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else. Must match an existing stored value.'
+        required: false
+        example: 3
+        type: integer
+        enumValues:
+          - ''
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      file:
+        custom: []
+        name: file
+        description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+        required: true
+        example: null
+        type: file
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      data:
+        attributes:
+          title: 'Women in Agriculture Livelihood Training'
+          budget: 150000.0
+        relationships:
+          office:
+            data:
+              id: 4
+          proponent:
+            data:
+              id: 3
+    fileParameters:
+      file: null
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: 'api/v1/users/{user_id}/proposals/{id}'
+    metadata:
+      custom: []
+      groupName: 'User Proposals'
+      groupDescription: |-
+
+        The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+        The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+        belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+        V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+      subgroup: ''
+      subgroupDescription: ''
+      title: "Delete a user's proposal"
+      description: 'DELETE /api/v1/users/{user}/proposals/{proposal}'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      user_id:
+        custom: []
+        name: user_id
+        description: 'The ID of the user.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      id:
+        custom: []
+        name: id
+        description: 'The ID of the proposal.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      user_id: 16
+      id: 16
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - PUT
+    uri: 'api/v1/users/{user_id}/proposals/{proposal_id}'
+    metadata:
+      custom: []
+      groupName: 'User Proposals'
+      groupDescription: |-
+
+        The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+        The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+        belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+        V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+      subgroup: ''
+      subgroupDescription: ''
+      title: "Replace a user's proposal"
+      description: 'PUT /api/v1/users/{user}/proposals/{proposal}'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: multipart/form-data
+      Accept: application/json
+    urlParameters:
+      user_id:
+        custom: []
+        name: user_id
+        description: 'The ID of the user.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      proposal_id:
+        custom: []
+        name: proposal_id
+        description: 'The ID of the proposal.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      user_id: 16
+      proposal_id: 16
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      data:
+        custom: []
+        name: data
+        description: ''
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes:
+        custom: []
+        name: data.attributes
+        description: ''
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.title:
+        custom: []
+        name: data.attributes.title
+        description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+        required: true
+        example: 'Women in Agriculture Livelihood Training'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.budget:
+        custom: []
+        name: data.attributes.budget
+        description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+        required: true
+        example: 150000.0
+        type: number
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data:
+        custom: []
+        name: data.relationships.office.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office:
+        custom: []
+        name: data.relationships.office
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships:
+        custom: []
+        name: data.relationships
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data.id:
+        custom: []
+        name: data.relationships.office.data.id
+        description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+        required: true
+        example: 4
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data:
+        custom: []
+        name: data.relationships.proponent.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent:
+        custom: []
+        name: data.relationships.proponent
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data.id:
+        custom: []
+        name: data.relationships.proponent.data.id
+        description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+        required: false
+        example: 3
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      file:
+        custom: []
+        name: file
+        description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+        required: true
+        example: null
+        type: file
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      data:
+        attributes:
+          title: 'Women in Agriculture Livelihood Training'
+          budget: 150000.0
+        relationships:
+          office:
+            data:
+              id: 4
+          proponent:
+            data:
+              id: 3
+    fileParameters:
+      file: null
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - PATCH
+    uri: 'api/v1/users/{user_id}/proposals/{id}'
+    metadata:
+      custom: []
+      groupName: 'User Proposals'
+      groupDescription: |-
+
+        The proposals of one proponent, as a nested resource. Same rules as /api/v1/proposals.
+
+        The proposals of one proponent as a nested resource: /api/v1/users/{user}/proposals reads as "the proposals that
+        belong to user {user}". Every ProposalFilter parameter works here, and every write asks the same
+        V1\ProposalPolicy as /api/v1/proposals, so the rules are identical on both URLs.
+      subgroup: ''
+      subgroupDescription: ''
+      title: "Update a user's proposal"
+      description: 'PATCH /api/v1/users/{user}/proposals/{proposal}'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_ACCESS_TOKEN}'
+      Content-Type: multipart/form-data
+      Accept: application/json
+    urlParameters:
+      user_id:
+        custom: []
+        name: user_id
+        description: 'The ID of the user.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      id:
+        custom: []
+        name: id
+        description: 'The ID of the proposal.'
+        required: true
+        example: 16
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      user_id: 16
+      id: 16
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      data:
+        custom: []
+        name: data
+        description: ''
+        required: true
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes:
+        custom: []
+        name: data.attributes
+        description: ''
+        required: false
+        example: null
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.title:
+        custom: []
+        name: data.attributes.title
+        description: 'The title of the GAD proposal. Must not be greater than 255 characters.'
+        required: false
+        example: 'Women in Agriculture Livelihood Training'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.attributes.budget:
+        custom: []
+        name: data.attributes.budget
+        description: 'The total project budget in pesos. Must be at least 0. Must not be greater than 999999999999.99.'
+        required: false
+        example: 150000.0
+        type: number
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data:
+        custom: []
+        name: data.relationships.office.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office:
+        custom: []
+        name: data.relationships.office
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships:
+        custom: []
+        name: data.relationships
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.office.data.id:
+        custom: []
+        name: data.relationships.office.data.id
+        description: 'The id of the active college or office the proposal is filed under. Must match an existing stored value.'
+        required: false
+        example: 4
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data:
+        custom: []
+        name: data.relationships.proponent.data
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent:
+        custom: []
+        name: data.relationships.proponent
+        description: ''
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      data.relationships.proponent.data.id:
+        custom: []
+        name: data.relationships.proponent.data.id
+        description: 'The proponent who owns the proposal. Only an administrator (proposal:create, proposal:update) may name someone else.'
+        required: false
+        example: 3
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      file:
+        custom: []
+        name: file
+        description: 'The proposal document: a Word .docx file. Must be a file. Must not be greater than 10240 kilobytes.'
+        required: false
+        example: null
+        type: file
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      data:
+        attributes:
+          title: 'Women in Agriculture Livelihood Training'
+          budget: 150000.0
+        relationships:
+          office:
+            data:
+              id: 4
+          proponent:
+            data:
+              id: 3
+    fileParameters:
+      file: null
+    responses: []
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
