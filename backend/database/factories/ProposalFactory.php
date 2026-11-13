@@ -2,9 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Enums\GadRating;
 use App\Enums\ProposalStatus;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Services\Gad\ScoreCalculator;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -34,5 +36,25 @@ class ProposalFactory extends Factory
             'assigned_scorer_id' => $scorer->id,
             'assigned_at' => now(),
         ]);
+    }
+
+    /**
+     * Returned to the proponent with a final score (the rating and budget share follow from the score).
+     */
+    public function finished(User $scorer): static
+    {
+        return $this->state(function () use ($scorer) {
+            $total = fake()->randomFloat(2, 0, 20);
+
+            return [
+                'status' => ProposalStatus::Finished,
+                'assigned_scorer_id' => $scorer->id,
+                'assigned_at' => now()->subDays(7),
+                'total_score' => $total,
+                'rating' => GadRating::fromScore($total),
+                'gad_attribution_percent' => app(ScoreCalculator::class)->attributionPercent($total),
+                'returned_at' => now(),
+            ];
+        });
     }
 }
