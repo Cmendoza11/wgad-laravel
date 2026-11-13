@@ -2,6 +2,8 @@
 
 namespace App\Http\Filters\V1;
 
+use App\Enums\Role;
+
 /**
  * The filters and sort columns allowed on the proponents and users endpoints, e.g. ?name=*cruz*&sort=name.
  */
@@ -36,6 +38,22 @@ class UserFilter extends QueryFilter
     public function email(string $value): void
     {
         $this->whereLike('email', $value);
+    }
+
+    /**
+     * ?role=scorer  or  ?role=sender,scorer
+     */
+    public function role(string $value): void
+    {
+        $this->builder->whereIn('role', array_intersect($this->list($value), array_column(Role::cases(), 'value')));
+    }
+
+    /**
+     * ?isActive=0 (waiting for approval or deactivated)  or  ?isActive=1
+     */
+    public function isActive(string $value): void
+    {
+        $this->builder->where('is_active', filter_var($value, FILTER_VALIDATE_BOOLEAN));
     }
 
     /**

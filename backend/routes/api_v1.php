@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ProponentsController;
 use App\Http\Controllers\Api\V1\ProposalController;
+use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserProposalsController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,11 @@ Route::middleware(['auth:api', 'active'])->group(function () {
 
     // Proponents are read only: list and show
     Route::apiResource('proponents', ProponentsController::class)->only(['index', 'show']);
+
+    // Account management (administrators): PUT replaces, PATCH updates
+    Route::apiResource('users', UserController::class)->except(['update']);
+    Route::put('users/{user}', [UserController::class, 'replace'])->name('users.replace');
+    Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
 
     // The proposals of one user: /users/{user}/proposals, with the same write operations as /proposals
     Route::apiResource('users.proposals', UserProposalsController::class)->only(['index', 'store', 'destroy']);

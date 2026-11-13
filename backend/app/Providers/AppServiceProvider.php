@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use Anthropic\Client;
 use App\Models\Proposal;
+use App\Models\User;
 use App\Policies\V1\ProposalPolicy;
+use App\Policies\V1\UserPolicy;
 use App\Services\Gad\Ai\ClaudeCriterionScorer;
 use App\Services\Gad\Ai\CriterionScorer;
 use App\Services\Gad\Ai\OllamaCriterionScorer;
@@ -55,6 +57,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Proposals are protected by the versioned policy (it extends the web app's ProposalPolicy, so both share one rule set).
         Gate::policy(Proposal::class, ProposalPolicy::class);
+        // Accounts managed through the API are protected by UserPolicy (administrators' user:* abilities).
+        Gate::policy(User::class, UserPolicy::class);
 
         $this->configureProductionSafety();
         $this->configureRateLimiting();

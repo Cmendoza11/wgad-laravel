@@ -30,6 +30,8 @@ final class Abilities
     public const DeleteOwnProposal = 'proposal:own:delete';
 
     // User management (administrators only)
+    public const ViewUsers = 'user:view';
+
     public const CreateUser = 'user:create';
 
     public const UpdateUser = 'user:update';
@@ -52,6 +54,7 @@ final class Abilities
                 self::UpdateProposal,
                 self::ReplaceProposal,
                 self::DeleteProposal,
+                self::ViewUsers,
                 self::CreateUser,
                 self::UpdateUser,
                 self::ReplaceUser,

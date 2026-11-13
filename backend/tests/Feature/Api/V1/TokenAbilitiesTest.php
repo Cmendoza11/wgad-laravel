@@ -28,7 +28,7 @@ class TokenAbilitiesTest extends TestCase
     public function test_the_login_token_carries_the_abilities_of_the_role()
     {
         $this->assertSame([
-            Abilities::CreateProposal, Abilities::UpdateProposal, Abilities::ReplaceProposal, Abilities::DeleteProposal,
+            Abilities::CreateProposal, Abilities::UpdateProposal, Abilities::ReplaceProposal, Abilities::DeleteProposal, Abilities::ViewUsers,
             Abilities::CreateUser, Abilities::UpdateUser, Abilities::ReplaceUser, Abilities::DeleteUser,
         ], $this->abilitiesInToken(User::factory()->admin()->create()));
 
