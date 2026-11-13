@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\UserResource;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -12,14 +12,14 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  * Read-only view of proponents: users who submitted at least one proposal the signed-in user may see.
  * Separate from user management (admins only), so public proponent data and account data stay apart.
  */
-class ProponentsController extends Controller
+class ProponentsController extends APIController
 {
     /**
      * GET /api/v1/proponents, 15 per page.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        return UserResource::collection(User::proponentsVisibleTo($request->user())->paginate());
+        return UserResource::collection($this->proponents($request->user())->paginate());
     }
 
     /**
@@ -27,6 +27,19 @@ class ProponentsController extends Controller
      */
     public function show(Request $request, int $proponent): UserResource
     {
-        return new UserResource(User::proponentsVisibleTo($request->user())->findOrFail($proponent));
+        return new UserResource($this->proponents($request->user())->findOrFail($proponent));
+    }
+
+    /**
+     * ?include=proposals adds each proponent's proposals, limited to the ones the viewer may see.
+     *
+     * @return Builder<User>
+     */
+    private function proponents(User $viewer): Builder
+    {
+        return User::proponentsVisibleTo($viewer)
+            ->when($this->include('proposals'), fn (Builder $q) => $q->with([
+                'submittedProposals' => fn ($proposals) => $proposals->visibleTo($viewer)->latest('id'),
+            ]));
     }
 }

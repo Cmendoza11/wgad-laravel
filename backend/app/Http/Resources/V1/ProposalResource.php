@@ -53,10 +53,23 @@ class ProposalResource extends JsonResource
                     'data' => $this->assigned_scorer_id ? ['type' => 'user', 'id' => $this->assigned_scorer_id] : null,
                 ],
             ],
+            // Only the relationships requested with ?include=proponent,office,scorer
+            'includes' => $this->when($this->hasIncludes(), fn () => array_filter([
+                'proponent' => $this->relationLoaded('sender') ? new UserResource($this->sender) : null,
+                'office' => $this->relationLoaded('office') && $this->office
+                    ? ['type' => 'office', 'id' => $this->office->id, 'attributes' => ['code' => $this->office->code, 'name' => $this->office->name]]
+                    : null,
+                'scorer' => $this->relationLoaded('scorer') && $this->scorer ? new UserResource($this->scorer) : null,
+            ])),
             'links' => [
                 'self' => route('api.v1.proposals.show', ['proposal' => $this->id]),
                 'file' => route('proposals.file', ['proposal' => $this->id]),
             ],
         ];
+    }
+
+    private function hasIncludes(): bool
+    {
+        return $this->relationLoaded('sender') || $this->relationLoaded('office') || $this->relationLoaded('scorer');
     }
 }

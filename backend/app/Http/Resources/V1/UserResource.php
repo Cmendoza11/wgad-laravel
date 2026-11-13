@@ -33,6 +33,8 @@ class UserResource extends JsonResource
                     'updatedAt' => $this->updated_at,
                 ]),
             ],
+            // Only when requested with ?include=proposals
+            'includes' => ProposalResource::collection($this->whenLoaded('submittedProposals')),
             'links' => [
                 'self' => route('api.v1.proponents.show', ['proponent' => $this->id]),
             ],
