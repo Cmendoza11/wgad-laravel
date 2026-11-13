@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ProponentsController;
 use App\Http\Controllers\Api\V1\ProposalController;
+use App\Http\Controllers\Api\V1\UserProposalsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,4 +30,7 @@ Route::middleware(['auth:api', 'active'])->group(function () {
 
     // Proponents are read only: list and show
     Route::apiResource('proponents', ProponentsController::class)->only(['index', 'show']);
+
+    // The proposals of one user: GET /users/{user}/proposals
+    Route::apiResource('users.proposals', UserProposalsController::class)->only(['index']);
 });
