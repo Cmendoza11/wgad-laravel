@@ -101,8 +101,10 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /**
-     * Whether the JWT sent with this request carries $ability (e.g. 'proposal:update'). Without a readable token,
-     * such as in a web session, the answer is no.
+     * Whether the JWT sent with this request carries $ability (e.g. 'proposal:update'). Least privilege, deny by
+     * default: without a readable token (a web session) the answer is no, and a token never grants more than the
+     * account holds right now, so a token issued before a demotion loses the old abilities at once instead of when
+     * it expires.
      */
     public function tokenCan(string $ability): bool
     {
@@ -112,7 +114,8 @@ class User extends Authenticatable implements JWTSubject
             return false;
         }
 
-        return in_array($ability, (array) $abilities, true);
+        return in_array($ability, (array) $abilities, true)
+            && in_array($ability, Abilities::getAbilities($this), true);
     }
 
     public function hasRole(Role ...$roles): bool

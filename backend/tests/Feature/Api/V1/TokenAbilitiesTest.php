@@ -52,6 +52,20 @@ class TokenAbilitiesTest extends TestCase
         $this->actingAsApi(User::factory()->scorer()->create())->patchJson("/api/v1/proposals/{$other->id}", $patch)->assertForbidden();
     }
 
+    public function test_a_token_never_grants_more_than_the_account_currently_holds()
+    {
+        $admin = User::factory()->admin()->create();
+        $proposal = Proposal::factory()->create();
+        $this->actingAsApi($admin);
+
+        // Demoted while the token (issued with administrator abilities) is still valid
+        $admin->forceFill(['role' => 'scorer'])->save();
+        $this->app['auth']->forgetGuards();
+
+        $this->patchJson("/api/v1/proposals/{$proposal->id}", ['data' => ['attributes' => ['title' => 'Still admin?']]])->assertForbidden();
+        $this->getJson('/api/v1/users')->assertForbidden();
+    }
+
     public function test_without_a_token_there_are_no_abilities()
     {
         $admin = User::factory()->admin()->create();
