@@ -29,7 +29,7 @@ class ProposalIndexTest extends TestCase
         $assigned = Proposal::factory()->grading($scorer)->create();
         $other = Proposal::factory()->create();
 
-        $ids = fn (User $user) => collect($this->actingAs($user)->getJson('/api/v1/proposals')->assertOk()->json())->pluck('id')->sort()->values()->all();
+        $ids = fn (User $user) => collect($this->actingAs($user, 'api')->getJson('/api/v1/proposals')->assertOk()->json())->pluck('id')->sort()->values()->all();
 
         $this->assertSame([$own->id], $ids($sender));
         $this->assertSame([$assigned->id], $ids($scorer));

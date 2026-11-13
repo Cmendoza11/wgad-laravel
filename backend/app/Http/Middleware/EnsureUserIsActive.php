@@ -15,6 +15,10 @@ class EnsureUserIsActive
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user() && ! $request->user()->is_active) {
+            // A REST API client: revoke its JWT. The session (React app) is signed out either way.
+            if (Auth::getDefaultDriver() === 'api') {
+                Auth::guard('api')->logout();
+            }
             Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

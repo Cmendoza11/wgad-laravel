@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
-class User extends Authenticatable
+class User extends Authenticatable implements JWTSubject
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -72,6 +73,24 @@ class User extends Authenticatable
             $keep = $user->passwordHistories()->latest('id')->limit(self::PASSWORD_HISTORY)->pluck('id');
             $user->passwordHistories()->whereNotIn('id', $keep)->delete();
         });
+    }
+
+    /**
+     * The value stored in the JWT to identify the user (the user id).
+     */
+    public function getJWTIdentifier(): mixed
+    {
+        return $this->getKey();
+    }
+
+    /**
+     * Extra claims in the JWT payload. Anyone can read a JWT, so never put secrets here.
+     *
+     * @return array<string, mixed>
+     */
+    public function getJWTCustomClaims(): array
+    {
+        return [];
     }
 
     public function hasRole(Role ...$roles): bool

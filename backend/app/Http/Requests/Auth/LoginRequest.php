@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -35,15 +36,27 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Sign the user in to the session (the React app).
      *
      * @throws ValidationException
      */
     public function authenticate(): void
     {
+        Auth::guard('web')->login($this->validateCredentials(), $this->boolean('remember'));
+    }
+
+    /**
+     * The throttled credential check shared by the session login and the API token login (Api\LoginUserRequest):
+     * returns the account once the e-mail and password match and an administrator has approved it.
+     *
+     * @throws ValidationException
+     */
+    public function validateCredentials(): User
+    {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $guard = Auth::guard('web');
+        if (! $guard->validate($this->only('email', 'password'))) {
             RateLimiter::hit($this->throttleKey(), 15 * 60);
             Audit::log('login_failed', 'Failed login for '.$this->string('email'));
 
@@ -52,15 +65,17 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        if (! Auth::user()->is_active) {
-            Auth::guard('web')->logout();
-
+        /** @var User $user */
+        $user = $guard->getLastAttempted();
+        if (! $user->is_active) {
             throw ValidationException::withMessages([
                 'email' => 'Your account is awaiting approval by the administrator.',
             ]);
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        return $user;
     }
 
     /**

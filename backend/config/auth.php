@@ -42,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // The versioned REST API (/api/v1): reads the JWT from "Authorization: Bearer <token>". The React app keeps
+        // the session-based web guard above (the default), so it never has to keep a token in the browser.
+        'api' => [
+            'driver' => 'jwt',
+            'provider' => 'users',
+        ],
     ],
 
     /*
