@@ -24,5 +24,5 @@ Route::middleware(['auth:api', 'active'])->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     });
 
-    Route::apiResource('proposals', ProposalController::class)->only(['index']);
+    Route::apiResource('proposals', ProposalController::class)->only(['index', 'show']);
 });
