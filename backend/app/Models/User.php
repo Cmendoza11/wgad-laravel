@@ -136,6 +136,16 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /**
+     * Users who submitted at least one proposal that $viewer may see (Proposal::visibleTo).
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeProponentsVisibleTo(Builder $query, User $viewer): void
+    {
+        $query->whereHas('submittedProposals', fn (Builder $q) => $q->visibleTo($viewer));
+    }
+
+    /**
      * @param  Builder<User>  $query
      */
     public function scopeActiveScorers(Builder $query): void

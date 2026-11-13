@@ -31,7 +31,8 @@ class ProposalResource extends JsonResource
                 'rating' => $this->rating,
                 'gadAttributionPercent' => $this->gad_attribution_percent,
                 'gadBudget' => $this->gad_budget,
-                'scoringNotes' => $this->scoring_notes,
+                // Long text: on the detail endpoint only, not on lists
+                'scoringNotes' => $this->when(! $request->routeIs('api.v1.*.index'), $this->scoring_notes),
                 'originalFilename' => $this->original_filename,
                 'fileSize' => $this->file_size,
                 'submittedAt' => $this->submitted_at,
@@ -43,6 +44,7 @@ class ProposalResource extends JsonResource
             'relationships' => [
                 'proponent' => [
                     'data' => ['type' => 'user', 'id' => $this->sender_id],
+                    'links' => ['self' => route('api.v1.proponents.show', ['proponent' => $this->sender_id])],
                 ],
                 'office' => [
                     'data' => $this->office_id ? ['type' => 'office', 'id' => $this->office_id] : null,
