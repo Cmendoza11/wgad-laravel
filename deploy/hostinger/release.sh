@@ -53,6 +53,10 @@ rm -rf "$RELEASE"
 mkdir -p "$RELEASE"
 tar -xzf "$INCOMING/release.tar.gz" -C "$RELEASE"
 rm -rf "$RELEASE/storage"
+# The web server runs as another user: it may pass through the folders above public/ (711: no listing) and read
+# public/. Source code, vendor, .env and storage stay private to this account (PHP itself runs as this account).
+chmod 711 "$APP" "$APP/releases" "$RELEASE"
+chmod -R u=rwX,go=rX "$RELEASE/public"
 ln -s "$SHARED/storage" "$RELEASE/storage"
 mkdir -p "$RELEASE/bootstrap/cache"
 
