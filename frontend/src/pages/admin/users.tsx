@@ -1,21 +1,38 @@
 import { FilterBar, NativeSelect, SearchInput, useFilters } from '@/components/filter-bar';
 import { Head } from '@/components/head';
+import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
 import { Pagination } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useUser } from '@/contexts/auth';
+import { useFlash } from '@/contexts/flash';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
+import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/gad';
 import { type Office, type Option, type Paginated, type User } from '@/types';
-import { CheckCircle2, Clock } from 'lucide-react';
+import { type AxiosResponse } from 'axios';
+import { CheckCircle2, Clock, KeyRound, LoaderCircle, Mail, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, UserX } from 'lucide-react';
+import { type FormEventHandler, useState } from 'react';
+
+/** A row of the list: can_delete mirrors the server's rule (no proposals on record, not yourself). */
+type UserRow = User & { can_delete?: boolean; google_id?: string | null; deleted_at?: string | null };
+
+type UserForm = { name: string; email: string; role: string; office_id: string; is_active: boolean };
+
+const blank: UserForm = { name: '', email: '', role: 'sender', office_id: '', is_active: true };
 
 interface UsersData {
-    users: Paginated<User>;
+    users: Paginated<UserRow>;
     roles: Option[];
     offices: Office[];
     maxActiveScorers: number;
@@ -29,11 +46,73 @@ export default function Users() {
     const { filters, query, setFilter, setPage } = useFilters<Filters>();
     const { data, error, reload } = useApi<UsersData>(`/admin/users${query ? `?${query}` : ''}`);
     const { run, pending } = useAction();
+    const { success } = useFlash();
+    const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
+    const form = useForm<UserForm>(blank);
+    const refresh = () => reload({ silent: true });
+
+    const open = (user: UserRow | 'new') => {
+        form.setData(
+            user === 'new'
+                ? blank
+                : {
+                      name: user.name,
+                      email: user.email,
+                      role: user.role,
+                      office_id: user.office_id ? String(user.office_id) : '',
+                      is_active: user.is_active,
+                  },
+        );
+        form.clearErrors();
+        setEditing(user);
+    };
+
+    const save: FormEventHandler = (e) => {
+        e.preventDefault();
+        const onSuccess = (res: AxiosResponse<{ message: string }>) => {
+            success(res.data.message);
+            setEditing(null);
+            refresh();
+        };
+        if (editing === 'new') {
+            form.post('/admin/users', { onSuccess });
+        } else if (editing) {
+            // Role and status of your own account cannot change (the server refuses it too).
+            const { name, email, role, office_id } = form.data;
+            const isSelf = editing.id === me.id;
+            run(
+                () => api.patch(`/admin/users/${editing.id}`, isSelf ? { name, email } : { name, email, role, office_id: office_id || null }),
+                () => {
+                    setEditing(null);
+                    refresh();
+                },
+            );
+        }
+    };
+
+    const remove = (user: UserRow) => {
+        const question = `Delete ${user.name} (${user.email})?\n\nThey can no longer sign in. Their proposals, scores and history are kept, and you can restore the account under Status → Deleted.`;
+        if (!window.confirm(question)) return;
+        run(() => api.delete(`/admin/users/${user.id}`), refresh);
+    };
+
+    const restore = (user: UserRow) => {
+        if (!window.confirm(`Restore ${user.name}? The account comes back as pending until you approve it.`)) return;
+        run(() => api.post(`/admin/users/${user.id}/restore`), refresh);
+    };
 
     const update = (user: User, changes: Partial<Pick<User, 'is_active' | 'role' | 'office_id'>>, confirmText?: string) => {
         if (confirmText && !window.confirm(confirmText)) return;
         run(
             () => api.patch(`/admin/users/${user.id}`, changes),
+            () => reload({ silent: true }),
+        );
+    };
+
+    const sendOneTimePassword = (user: User) => {
+        if (!window.confirm(`E-mail a new one-time password to ${user.name}? The previous one stops working.`)) return;
+        run(
+            () => api.post(`/admin/users/${user.id}/one-time-password`),
             () => reload({ silent: true }),
         );
     };
@@ -45,9 +124,14 @@ export default function Users() {
                 <PageHeader
                     eyebrow="Administration"
                     title="Users"
+                    actions={
+                        <Button onClick={() => open('new')}>
+                            <Plus className="size-4" /> Add user
+                        </Button>
+                    }
                     description={
                         <>
-                            Approve new registrations and manage roles.
+                            Add, edit, approve and remove accounts. New accounts receive a one-time password by e-mail.
                             {data && ` Active GAD scorers: ${data.activeScorers} of ${data.maxActiveScorers} allowed.`}
                         </>
                     }
@@ -63,6 +147,7 @@ export default function Users() {
                                 options={[
                                     { value: 'pending', label: 'Pending approval' },
                                     { value: 'active', label: 'Active' },
+                                    { value: 'deleted', label: 'Deleted' },
                                 ]}
                                 onChange={(v) => setFilter('status', v)}
                             />
@@ -95,17 +180,28 @@ export default function Users() {
                                     <tbody className="divide-y">
                                         {data.users.data.map((u) => {
                                             const isSelf = u.id === me.id;
+                                            const isDeleted = Boolean(u.deleted_at);
                                             return (
-                                                <tr key={u.id}>
+                                                <tr key={u.id} className={isDeleted ? 'opacity-70' : undefined}>
                                                     <td className="py-3 pr-4">
-                                                        <p className="font-medium">{u.name}</p>
+                                                        <p className="flex items-center gap-1.5 font-medium">
+                                                            {u.name}
+                                                            {u.google_id && (
+                                                                <span
+                                                                    className="text-muted-foreground rounded border px-1 text-[10px] font-semibold"
+                                                                    title="Signs in with Google"
+                                                                >
+                                                                    G
+                                                                </span>
+                                                            )}
+                                                        </p>
                                                         <p className="text-muted-foreground text-xs">{u.email}</p>
                                                     </td>
                                                     <td className="py-3 pr-4">
                                                         <select
                                                             aria-label={`Role for ${u.name}`}
                                                             value={u.role}
-                                                            disabled={isSelf || pending}
+                                                            disabled={isSelf || isDeleted || pending}
                                                             onChange={(e) =>
                                                                 update(
                                                                     u,
@@ -126,7 +222,7 @@ export default function Users() {
                                                         <select
                                                             aria-label={`College or office of ${u.name}`}
                                                             value={u.office_id ?? ''}
-                                                            disabled={pending}
+                                                            disabled={isDeleted || pending}
                                                             onChange={(e) => update(u, { office_id: e.target.value ? Number(e.target.value) : null })}
                                                             className="native-select h-8 max-w-48"
                                                         >
@@ -140,7 +236,21 @@ export default function Users() {
                                                         </select>
                                                     </td>
                                                     <td className="py-3 pr-4">
-                                                        {u.is_active ? (
+                                                        {isDeleted ? (
+                                                            <span
+                                                                className="text-muted-foreground inline-flex items-center gap-1"
+                                                                title={`Deleted ${formatDate(u.deleted_at ?? null, true)}`}
+                                                            >
+                                                                <UserX className="size-4" /> Deleted
+                                                            </span>
+                                                        ) : u.is_active && u.must_change_password ? (
+                                                            <span
+                                                                className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400"
+                                                                title="Approved; has not replaced the e-mailed one-time password yet"
+                                                            >
+                                                                <KeyRound className="size-4" /> Awaiting first sign-in
+                                                            </span>
+                                                        ) : u.is_active ? (
                                                             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                                                                 <CheckCircle2 className="size-4" /> Active
                                                             </span>
@@ -153,24 +263,88 @@ export default function Users() {
                                                     <td className="py-3 pr-4 whitespace-nowrap">{formatDate(u.created_at)}</td>
                                                     <td className="py-3 pr-4 whitespace-nowrap">{formatDate(u.last_login_at, true)}</td>
                                                     <td className="py-3 text-right">
-                                                        {isSelf ? (
-                                                            <span className="text-muted-foreground text-xs">You</span>
-                                                        ) : u.is_active ? (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                disabled={pending}
-                                                                onClick={() =>
-                                                                    update(u, { is_active: false }, `Deactivate ${u.name}? They will be signed out.`)
-                                                                }
-                                                            >
-                                                                Deactivate
-                                                            </Button>
-                                                        ) : (
-                                                            <Button size="sm" disabled={pending} onClick={() => update(u, { is_active: true })}>
-                                                                Approve
-                                                            </Button>
-                                                        )}
+                                                        <div className="flex items-center justify-end gap-2">
+                                                            {isDeleted ? (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="w-28"
+                                                                    disabled={pending}
+                                                                    onClick={() => restore(u)}
+                                                                >
+                                                                    <RotateCcw className="size-4" /> Restore
+                                                                </Button>
+                                                            ) : isSelf ? (
+                                                                <span className="text-muted-foreground inline-flex w-28 justify-center text-xs">
+                                                                    You
+                                                                </span>
+                                                            ) : u.is_active ? (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="w-28"
+                                                                    disabled={pending}
+                                                                    onClick={() =>
+                                                                        update(
+                                                                            u,
+                                                                            { is_active: false },
+                                                                            `Deactivate ${u.name}? They will be signed out.`,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Deactivate
+                                                                </Button>
+                                                            ) : (
+                                                                <Button
+                                                                    size="sm"
+                                                                    className="w-28"
+                                                                    disabled={pending}
+                                                                    onClick={() => update(u, { is_active: true })}
+                                                                >
+                                                                    Approve
+                                                                </Button>
+                                                            )}
+
+                                                            {isDeleted ? (
+                                                                <span className="size-8" aria-hidden="true" />
+                                                            ) : (
+                                                                <DropdownMenu>
+                                                                    <DropdownMenuTrigger asChild>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            className="size-8"
+                                                                            aria-label={`More actions for ${u.name}`}
+                                                                        >
+                                                                            <MoreHorizontal className="size-4" />
+                                                                        </Button>
+                                                                    </DropdownMenuTrigger>
+                                                                    <DropdownMenuContent align="end" className="w-56">
+                                                                        <DropdownMenuItem onClick={() => open(u)}>
+                                                                            <Pencil className="size-4" /> Edit details
+                                                                        </DropdownMenuItem>
+                                                                        {u.is_active && u.must_change_password && !isSelf && (
+                                                                            <DropdownMenuItem onClick={() => sendOneTimePassword(u)}>
+                                                                                <Mail className="size-4" /> Send one-time password
+                                                                            </DropdownMenuItem>
+                                                                        )}
+                                                                        {!isSelf && (
+                                                                            <>
+                                                                                <DropdownMenuSeparator />
+                                                                                <DropdownMenuItem
+                                                                                    disabled={!u.can_delete}
+                                                                                    onClick={() => remove(u)}
+                                                                                    className="text-red-600 focus:text-red-700 dark:text-red-400"
+                                                                                >
+                                                                                    <Trash2 className="size-4" />
+                                                                                    {u.can_delete ? 'Delete account' : 'Delete (still grading)'}
+                                                                                </DropdownMenuItem>
+                                                                            </>
+                                                                        )}
+                                                                    </DropdownMenuContent>
+                                                                </DropdownMenu>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );
@@ -192,6 +366,118 @@ export default function Users() {
                     )}
                 </Card>
             </div>
+
+            <Dialog open={editing !== null} onOpenChange={(isOpen) => !isOpen && setEditing(null)}>
+                <DialogContent>
+                    <form onSubmit={save} className="grid gap-4">
+                        <DialogHeader>
+                            <DialogTitle>{editing === 'new' ? 'Add a user' : `Edit ${editing?.name ?? ''}`}</DialogTitle>
+                            <DialogDescription>
+                                {editing === 'new'
+                                    ? 'Nobody types a password here: an active account is e-mailed a one-time password right away, a pending one when you approve it.'
+                                    : 'Changing the e-mail also unlinks the Google account; the user links Google again on the next Google sign-in.'}
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="grid gap-2">
+                            <Label htmlFor="user-name">Full name</Label>
+                            <Input
+                                id="user-name"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                required
+                                maxLength={255}
+                            />
+                            <InputError message={form.errors.name} />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="user-email">E-mail address</Label>
+                            <Input
+                                id="user-email"
+                                type="email"
+                                value={form.data.email}
+                                onChange={(e) => form.setData('email', e.target.value)}
+                                required
+                                maxLength={255}
+                            />
+                            <InputError message={form.errors.email} />
+                        </div>
+
+                        {editing !== null && (editing === 'new' || editing.id !== me.id) && (
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid min-w-0 gap-2">
+                                    <Label htmlFor="user-role">Role</Label>
+                                    <select
+                                        id="user-role"
+                                        value={form.data.role}
+                                        onChange={(e) => form.setData('role', e.target.value)}
+                                        className="native-select h-9 w-full min-w-0"
+                                    >
+                                        {(data?.roles ?? []).map((r) => (
+                                            <option key={r.value} value={r.value}>
+                                                {r.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <InputError message={form.errors.role} />
+                                </div>
+                                <div className="grid min-w-0 gap-2">
+                                    <Label htmlFor="user-office">College / office{form.data.role === 'sender' ? '' : ' (optional)'}</Label>
+                                    <select
+                                        id="user-office"
+                                        value={form.data.office_id}
+                                        onChange={(e) => form.setData('office_id', e.target.value)}
+                                        className="native-select h-9 w-full min-w-0"
+                                    >
+                                        <option value="">None</option>
+                                        {(data?.offices ?? [])
+                                            .filter((o) => o.is_active || String(o.id) === form.data.office_id)
+                                            .map((o) => (
+                                                <option key={o.id} value={o.id}>
+                                                    {o.code} – {o.name}
+                                                </option>
+                                            ))}
+                                    </select>
+                                    <InputError message={form.errors.office_id} />
+                                </div>
+                            </div>
+                        )}
+
+                        {editing === 'new' && (
+                            <div className="flex items-start gap-3 rounded-md border p-3">
+                                <Checkbox
+                                    id="user-active"
+                                    checked={form.data.is_active}
+                                    onCheckedChange={(v) => form.setData('is_active', v === true)}
+                                    className="mt-0.5"
+                                />
+                                <div className="grid gap-1">
+                                    <Label htmlFor="user-active">Approve now</Label>
+                                    <p className="text-muted-foreground text-xs">
+                                        {form.data.is_active
+                                            ? 'The account is active and its one-time password is e-mailed now.'
+                                            : 'The account stays pending until you approve it.'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        <InputError message={form.errors.user ?? form.errors.form} />
+
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Cancel
+                                </Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={form.processing || pending}>
+                                {(form.processing || pending) && <LoaderCircle className="size-4 animate-spin" />}
+                                {editing === 'new' ? 'Add user' : 'Save changes'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

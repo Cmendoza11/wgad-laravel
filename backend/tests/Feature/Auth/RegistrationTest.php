@@ -28,8 +28,6 @@ class RegistrationTest extends TestCase
             'name' => 'Test User',
             'email' => 'test@example.com',
             'role' => 'scorer',
-            'password' => 'Str0ng-Passw0rd!',
-            'password_confirmation' => 'Str0ng-Passw0rd!',
             'privacy_consent' => true,
         ])->assertCreated();
 
@@ -51,8 +49,6 @@ class RegistrationTest extends TestCase
             'name' => 'Maria Santos',
             'email' => 'maria@example.com',
             'role' => 'sender',
-            'password' => 'Str0ng-Passw0rd!',
-            'password_confirmation' => 'Str0ng-Passw0rd!',
             'privacy_consent' => true,
         ];
 
@@ -71,8 +67,6 @@ class RegistrationTest extends TestCase
             'name' => 'Test User',
             'email' => 'test@example.com',
             'role' => 'scorer',
-            'password' => 'Str0ng-Passw0rd!',
-            'password_confirmation' => 'Str0ng-Passw0rd!',
         ])->assertJsonValidationErrors(['privacy_consent' => 'You need to agree to the data privacy notice to register.']);
 
         $this->assertDatabaseMissing('users', ['email' => 'test@example.com']);
@@ -84,8 +78,6 @@ class RegistrationTest extends TestCase
             'name' => 'Sneaky',
             'email' => 'sneaky@example.com',
             'role' => 'admin',
-            'password' => 'Str0ng-Passw0rd!',
-            'password_confirmation' => 'Str0ng-Passw0rd!',
             'privacy_consent' => true,
         ])->assertJsonValidationErrors('role');
 

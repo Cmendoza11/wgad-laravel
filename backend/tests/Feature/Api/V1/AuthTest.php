@@ -40,8 +40,6 @@ class AuthTest extends TestCase
             'email' => 'test@example.com',
             'role' => 'sender',
             'office_id' => $office->id,
-            'password' => 'Str0ng-Passw0rd!',
-            'password_confirmation' => 'Str0ng-Passw0rd!',
             'privacy_consent' => true,
         ])
             ->assertCreated()
@@ -56,7 +54,7 @@ class AuthTest extends TestCase
     {
         $this->postJson('/api/v1/auth/register', ['email' => 'not-an-email', 'password' => 'short'])
             ->assertUnprocessable()
-            ->assertApiErrors(['name', 'email', 'role', 'password', 'privacy_consent']);
+            ->assertApiErrors(['name', 'email', 'role', 'privacy_consent']);
     }
 
     public function test_login_returns_a_bearer_token()
@@ -77,7 +75,7 @@ class AuthTest extends TestCase
 
         $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'wrong'])
             ->assertUnauthorized()
-            ->assertExactJson(['errors' => [['status' => 401, 'message' => __('auth.failed'), 'source' => '']]]);
+            ->assertExactJson(['errors' => [['status' => 401, 'message' => 'Invalid email or password. 2 attempts left.', 'source' => '']]]);
         $this->postJson('/api/v1/auth/login', ['password' => 'password'])->assertUnprocessable()->assertApiErrors('email');
 
         $pending = User::factory()->inactive()->create();
@@ -86,14 +84,17 @@ class AuthTest extends TestCase
             ->assertJsonPath('errors.0.message', 'Your account is awaiting approval by the administrator.');
     }
 
-    public function test_an_account_is_locked_after_five_failed_logins()
+    public function test_an_account_is_locked_after_three_failed_logins()
     {
         $user = User::factory()->create();
 
-        foreach (range(1, 5) as $i) {
+        foreach (range(1, 2) as $i) {
             $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'wrong'])->assertUnauthorized();
         }
 
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'wrong'])
+            ->assertTooManyRequests()
+            ->assertHeader('Retry-After', '120');
         $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password'])->assertTooManyRequests();
     }
 

@@ -1,0 +1,374 @@
+/* WGAD mail theme: the app's purple (hsl(262, 62%, 50%) = #6a30cf) on a soft lavender page. Laravel inlines these
+   rules into each e-mail, because many mail apps ignore <style> blocks. */
+
+/* Base */
+
+body,
+body *:not(html):not(style):not(br):not(tr):not(code) {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+    position: relative;
+}
+
+body {
+    -webkit-text-size-adjust: none;
+    background-color: #f5f3fb;
+    color: #3f3a4f;
+    height: 100%;
+    line-height: 1.5;
+    margin: 0;
+    padding: 0;
+    width: 100% !important;
+}
+
+p,
+ul,
+ol,
+blockquote {
+    line-height: 1.6;
+    text-align: left;
+}
+
+a {
+    color: #6a30cf;
+}
+
+a img {
+    border: none;
+}
+
+/* Typography */
+
+h1 {
+    color: #1f1a2e;
+    font-size: 20px;
+    font-weight: bold;
+    margin-top: 0;
+    text-align: left;
+}
+
+h2 {
+    color: #1f1a2e;
+    font-size: 16px;
+    font-weight: bold;
+    margin-top: 0;
+    text-align: left;
+}
+
+h3 {
+    color: #1f1a2e;
+    font-size: 14px;
+    font-weight: bold;
+    margin-top: 0;
+    text-align: left;
+}
+
+p {
+    font-size: 15px;
+    line-height: 1.6em;
+    margin-top: 0;
+    text-align: left;
+}
+
+p.sub {
+    font-size: 12px;
+}
+
+img {
+    max-width: 100%;
+}
+
+/* Layout */
+
+.wrapper {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 100%;
+    background-color: #f5f3fb;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+
+.content {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 100%;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+
+/* Header */
+
+.header {
+    padding: 32px 0 20px;
+    text-align: center;
+}
+
+.header a {
+    color: #1f1a2e;
+    font-size: 18px;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+.brand-mark {
+    background-color: #6a30cf;
+    border-radius: 10px;
+    color: #ffffff !important;
+    font-size: 20px;
+    font-weight: bold;
+    height: 40px;
+    line-height: 40px;
+    text-align: center;
+    width: 40px;
+}
+
+.brand-name {
+    color: #1f1a2e;
+    font-size: 17px;
+    font-weight: bold;
+    line-height: 1.2;
+    padding-left: 12px;
+    text-align: left;
+}
+
+.brand-sub {
+    color: #7a7290;
+    font-size: 12px;
+    font-weight: normal;
+}
+
+/* Body */
+
+.body {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 100%;
+    background-color: #f5f3fb;
+    border-bottom: 1px solid #f5f3fb;
+    border-top: 1px solid #f5f3fb;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+
+.inner-body {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 570px;
+    background-color: #ffffff;
+    border-color: #e7e1f5;
+    border-radius: 12px;
+    border-top: 4px solid #6a30cf;
+    border-width: 4px 1px 1px;
+    border-style: solid;
+    box-shadow: 0 2px 8px rgba(54, 24, 112, 0.06);
+    margin: 0 auto;
+    padding: 0;
+    width: 570px;
+}
+
+.inner-body a {
+    word-break: break-all;
+}
+
+/* Subcopy */
+
+.subcopy {
+    border-top: 1px solid #ece7f7;
+    margin-top: 25px;
+    padding-top: 25px;
+}
+
+.subcopy p {
+    color: #7a7290;
+    font-size: 13px;
+}
+
+/* Footer */
+
+.footer {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 570px;
+    margin: 0 auto;
+    padding: 0;
+    text-align: center;
+    width: 570px;
+}
+
+.footer p {
+    color: #8b84a0;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+.footer a {
+    color: #8b84a0;
+    text-decoration: underline;
+}
+
+/* Tables */
+
+.table table {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 100%;
+    margin: 30px auto;
+    width: 100%;
+}
+
+.table th {
+    border-bottom: 1px solid #ece7f7;
+    margin: 0;
+    padding-bottom: 8px;
+}
+
+.table td {
+    color: #3f3a4f;
+    font-size: 15px;
+    line-height: 18px;
+    margin: 0;
+    padding: 10px 0;
+}
+
+.content-cell {
+    max-width: 100vw;
+    padding: 32px;
+}
+
+/* Buttons */
+
+.action {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    -premailer-width: 100%;
+    float: unset;
+    margin: 28px auto;
+    padding: 0;
+    text-align: center;
+    width: 100%;
+}
+
+.button {
+    -webkit-text-size-adjust: none;
+    border-radius: 8px;
+    color: #ffffff;
+    display: inline-block;
+    font-weight: bold;
+    overflow: hidden;
+    text-decoration: none;
+}
+
+.button-primary {
+    background-color: #6a30cf;
+    border-bottom: 12px solid #6a30cf;
+    border-left: 24px solid #6a30cf;
+    border-right: 24px solid #6a30cf;
+    border-top: 12px solid #6a30cf;
+}
+
+.button-success {
+    background-color: #15803d;
+    border-bottom: 12px solid #15803d;
+    border-left: 24px solid #15803d;
+    border-right: 24px solid #15803d;
+    border-top: 12px solid #15803d;
+}
+
+.button-error {
+    background-color: #b91c1c;
+    border-bottom: 12px solid #b91c1c;
+    border-left: 24px solid #b91c1c;
+    border-right: 24px solid #b91c1c;
+    border-top: 12px solid #b91c1c;
+}
+
+/* Panels */
+
+.panel {
+    border-left: #6a30cf solid 4px;
+    margin: 21px 0;
+}
+
+.panel-content {
+    background-color: #f5f3fb;
+    border-radius: 0 8px 8px 0;
+    color: #3f3a4f;
+    padding: 16px;
+}
+
+.panel-content p {
+    color: #3f3a4f;
+}
+
+.panel-item {
+    padding: 0;
+}
+
+.panel-item p:last-of-type {
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+/* One-time code (x-mail::code) */
+
+.code-box {
+    background-color: #f3effd;
+    border: 1px dashed #b9a2ee;
+    border-radius: 12px;
+    margin: 8px 0 24px;
+    padding: 22px 12px;
+    text-align: center;
+}
+
+.code-label {
+    color: #7a7290;
+    font-size: 12px;
+    letter-spacing: 1px;
+    margin: 0 0 8px;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.code-value {
+    color: #3b1d78;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace !important;
+    font-size: 30px;
+    font-weight: bold;
+    letter-spacing: 6px;
+    margin: 0;
+    text-align: center;
+}
+
+.code-note {
+    color: #7a7290;
+    font-size: 13px;
+    margin: 10px 0 0;
+    text-align: center;
+}
+
+/* Security notice (x-mail::notice) */
+
+.notice {
+    background-color: #fff8eb;
+    border: 1px solid #f6dfae;
+    border-radius: 8px;
+    margin: 20px 0 0;
+    padding: 12px 14px;
+}
+
+.notice p {
+    color: #7a4b00;
+    font-size: 13px;
+    margin: 0;
+}
+
+/* Utilities */
+
+.break-all {
+    word-break: break-all;
+}

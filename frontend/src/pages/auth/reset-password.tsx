@@ -7,10 +7,12 @@ import { useForm } from '@/hooks/use-form';
 
 import InputError from '@/components/input-error';
 import PasswordHint from '@/components/password-hint';
+import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { meetsPasswordRules } from '@/lib/password-rules';
 
 type ResetPasswordForm = {
     token: string;
@@ -62,9 +64,9 @@ export default function ResetPassword() {
 
                     <div className="grid gap-2">
                         <Label htmlFor="password">Password</Label>
-                        <Input
+                        <PasswordInput
                             id="password"
-                            type="password"
+                            aria-describedby="password-rules"
                             name="password"
                             autoComplete="new-password"
                             value={data.password}
@@ -73,15 +75,14 @@ export default function ResetPassword() {
                             onChange={(e) => setData('password', e.target.value)}
                             placeholder="Password"
                         />
-                        <PasswordHint />
+                        <PasswordHint id="password-rules" password={data.password} confirmation={data.password_confirmation} />
                         <InputError message={errors.password} />
                     </div>
 
                     <div className="grid gap-2">
                         <Label htmlFor="password_confirmation">Confirm password</Label>
-                        <Input
+                        <PasswordInput
                             id="password_confirmation"
-                            type="password"
                             name="password_confirmation"
                             autoComplete="new-password"
                             value={data.password_confirmation}
@@ -92,7 +93,11 @@ export default function ResetPassword() {
                         <InputError message={errors.password_confirmation} className="mt-2" />
                     </div>
 
-                    <Button type="submit" className="mt-4 w-full" disabled={processing}>
+                    <Button
+                        type="submit"
+                        className="mt-4 w-full"
+                        disabled={processing || !meetsPasswordRules(data.password) || data.password !== data.password_confirmation}
+                    >
                         {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
                         Reset password
                     </Button>

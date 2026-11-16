@@ -113,4 +113,23 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Markdown Mail Settings
+    |--------------------------------------------------------------------------
+    |
+    | Every e-mail uses the WGAD look: resources/views/vendor/mail holds the branded header and footer, the
+    | one-time code box (x-mail::code) and the security notice (x-mail::notice); the "wgad" theme holds the
+    | colours. Templates not found there fall back to Laravel's own.
+    |
+    */
+
+    'markdown' => [
+        'theme' => env('MAIL_MARKDOWN_THEME', 'wgad'),
+
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
+
 ];
