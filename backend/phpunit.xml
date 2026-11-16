@@ -31,6 +31,8 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost"/>
+        <env name="GOOGLE_CLIENT_ID" value=""/>
+        <env name="GOOGLE_CLIENT_SECRET" value=""/>
         <env name="FRONTEND_URL" value="http://localhost:5173"/>
         <!-- Never call a real AI service or send mail from tests, whatever the developer's .env says. -->
         <env name="ANTHROPIC_API_KEY" value=""/>

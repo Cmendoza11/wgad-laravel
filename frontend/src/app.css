@@ -253,3 +253,23 @@
         @apply my-2 h-auto max-w-full;
     }
 }
+
+/* Light/dark switch (lib/theme-transition.ts): the new theme is revealed through a growing circle instead of the
+   browser's default cross-fade, so the old snapshot stays still underneath. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+    z-index: 2;
+}
+
+/* While the circle grows, nothing else animates: the new theme appears already settled inside it. */
+html.theme-switching,
+html.theme-switching *:not([data-theme-icon]),
+html.theme-switching *::before,
+html.theme-switching *::after {
+    transition: none !important;
+}

@@ -45,7 +45,10 @@ In production Laravel serves the built React app, so the app and the API share o
 *GAD budget = proposed budget × attribution.* The bands live in `backend/config/wgad.php` (`budget_attribution`)
 and can be adjusted if the GAD office uses a different table.
 
-The checklist is loaded from `backend/storage/app/templates/GAD-Checklist-Hack4Gov.xlsx`.
+The checklist is loaded from the GAD office's GAD Score Form, `backend/resources/templates/GAD-Score-Form.xlsx`.
+When a proposal is returned, the system fills in a copy of that form (project details, each score under No / Partly yes / Yes,
+element scores, comments, total and interpretation) and writes the GAD comment, e.g. *"Proposed project is gender-sensitive
+with 13.5 GAD Score (Project passes the GAD test)."*, after `Comment:` under the GAD reviewer in the proposal's .docx.
 Admin → GAD Checklist → **Reload from Excel template** reads it again (saved scores are kept).
 
 ### Who can do what

@@ -8,6 +8,8 @@ const fallback: AppInfo = {
     campus: 'Bongabong Campus',
     office: 'Gender and Development (GAD) Office',
     aiLocal: false,
+    aiProvider: 'an outside AI service',
+    googleLogin: false,
 };
 
 let cached: AppInfo | null = null;

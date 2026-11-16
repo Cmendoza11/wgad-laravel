@@ -10,6 +10,7 @@ use App\Models\Question;
 use App\Models\User;
 use App\Services\Gad\Ai\AiRunStore;
 use App\Services\Gad\QuestionSync;
+use App\Support\Settings;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -33,6 +34,8 @@ class ProposalRevisionTest extends TestCase
 
         Storage::fake('local');
         app(QuestionSync::class)->sync();
+        // These tests follow the admin assigning each proposal; automatic assignment has its own tests.
+        Settings::put(['auto_assign_scorer' => false]);
 
         $this->admin = User::factory()->admin()->create();
         $this->scorer = User::factory()->scorer()->create();
@@ -137,9 +140,12 @@ class ProposalRevisionTest extends TestCase
         $other = Proposal::factory()->create(['sender_id' => $this->sender->id]);
 
         $this->actingAs($this->sender)->get(route('proposals.revisions.file', [$proposal, $revision]))->assertOk();
-        $this->actingAs($this->sender)->get(route('proposals.revisions.graded', [$proposal, $revision]))
+        // The earlier GAD Score Form stays with the GAD office: its scorer and admins, not the proponent.
+        $this->actingAs($this->sender)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertForbidden();
+        $this->actingAs($this->scorer)->get(route('proposals.revisions.graded', [$proposal, $revision]))
             ->assertOk()
-            ->assertDownload('GAD-Score-women-in-agriculture-rev1.xlsx');
+            ->assertDownload('GAD-Score-Form-women-in-agriculture-rev1.xlsx');
+        $this->actingAs($this->admin)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertOk();
         $this->actingAs($this->admin)->get(route('proposals.revisions.file', [$proposal, $revision]))->assertOk();
 
         $this->actingAs($this->sender)->get(route('proposals.revisions.file', [$other, $revision]))->assertNotFound();
@@ -149,6 +155,34 @@ class ProposalRevisionTest extends TestCase
     /**
      * A proposal whose first round has been scored (every item at its maximum) and returned.
      */
+    public function test_the_scorer_keeps_their_earlier_evaluations_and_files_after_a_revision()
+    {
+        $proposal = $this->returnedProposal();
+        $this->actingAs($this->sender)->postJson(route('sender.proposals.revise', $proposal), ['file' => $this->docxUpload()])->assertOk();
+        $revision = $proposal->revisions()->sole();
+
+        // The proposal is back in the queue, no longer assigned to the scorer, yet their evaluation stays listed.
+        $this->assertSame([], $this->actingAs($this->scorer)->getJson(route('scoring.index'))->assertOk()->json('proposals.data'));
+        $this->actingAs($this->scorer)->getJson(route('scoring.history'))->assertOk()
+            ->assertJsonPath('records.total', 1)
+            ->assertJsonPath('records.data.0.kind', 'revision')
+            ->assertJsonPath('records.data.0.id', $revision->id)
+            ->assertJsonPath('records.data.0.title', 'Women in Agriculture')
+            ->assertJsonPath('records.data.0.total_score', 20)
+            ->assertJsonPath('records.data.0.has_graded_excel', true)
+            ->assertJsonPath('stats.count', 1);
+
+        // ...with its files: the document they scored and the GAD Score Form.
+        $this->actingAs($this->scorer)->get(route('proposals.revisions.file', [$proposal, $revision]))->assertOk();
+        $this->actingAs($this->scorer)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertOk();
+
+        // Another scorer neither sees nor opens it.
+        $other = User::factory()->scorer()->create();
+        $this->assertSame([], $this->actingAs($other)->getJson(route('scoring.history'))->json('records.data'));
+        $this->actingAs($other)->get(route('proposals.revisions.file', [$proposal, $revision]))->assertForbidden();
+        $this->actingAs($other)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertForbidden();
+    }
+
     private function returnedProposal(): Proposal
     {
         $path = 'proposals/test/'.uniqid().'.docx';

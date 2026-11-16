@@ -7,9 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\Proposal;
 use App\Models\User;
-use App\Notifications\WorkflowNotification;
-use App\Services\Gad\Ai\AiScoringService;
 use App\Services\Gad\ProposalStatistics;
+use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -90,7 +89,7 @@ class ProposalController extends Controller
         }, 'gad-proposals-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function assign(Request $request, Proposal $proposal, AiScoringService $ai): JsonResponse
+    public function assign(Request $request, Proposal $proposal, ScorerAssignment $assignment): JsonResponse
     {
         $validated = $request->validate([
             'scorer_id' => ['required', Rule::exists('users', 'id')->where('role', 'scorer')->where('is_active', true)],
@@ -101,22 +100,7 @@ class ProposalController extends Controller
         }
 
         $scorer = User::findOrFail($validated['scorer_id']);
-        $proposal->update([
-            'assigned_scorer_id' => $scorer->id,
-            'status' => ProposalStatus::NowGrading,
-            'assigned_at' => now(),
-        ]);
-
-        Audit::log('scorer_assigned', "Assigned to {$scorer->name}", $proposal);
-        $scorer->notify(new WorkflowNotification(
-            'New proposal to score',
-            "You have been assigned '{$proposal->title}'.",
-            $proposal,
-            "/scoring/{$proposal->id}",
-        ));
-
-        // The AI scores the checklist in the background so the scorer opens the proposal to results ready for review.
-        $ai->startIfNew($proposal, $request->user());
+        $assignment->assign($proposal, $scorer, $request->user());
 
         return response()->json(['message' => "'{$proposal->title}' assigned to {$scorer->name}."]);
     }

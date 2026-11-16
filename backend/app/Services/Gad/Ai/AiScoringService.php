@@ -22,7 +22,8 @@ use Throwable;
 
 /**
  * AI-first, evaluator-reviewed scoring:
- *  1. start() queues every hand-scored (leaf) checklist item; ScoreCriterion jobs score them one at a time.
+ *  1. start() queues every hand-scored (leaf) checklist item; ScoreCriterion jobs score them, the whole checklist in
+ *     one request for providers that can (BatchCriterionScorer), otherwise one item at a time.
  *  2. The AI result is a suggestion only. The evaluator accepts it or picks another score (an override),
  *     which is what lands in proposal_scores and counts toward the total.
  *  3. Finalizing works exactly as before: every leaf item needs an accepted or overridden score.
@@ -54,6 +55,7 @@ class AiScoringService
         return config('wgad.ai.enabled') && match (config('wgad.ai.provider')) {
             'claude' => filled(config('services.anthropic.key')),
             'ollama' => filled(config('wgad.ai.ollama.url')),
+            'gemini', 'groq', 'openai' => filled(config('wgad.ai.api.key')) && filled(config('wgad.ai.api.url')) && filled(config('wgad.ai.model')),
             default => false,
         };
     }
@@ -65,6 +67,20 @@ class AiScoringService
     public function runsLocally(): bool
     {
         return config('wgad.ai.provider') === 'ollama';
+    }
+
+    /**
+     * Who runs the model, for the data privacy notice ("the text of your proposal is sent to ...").
+     */
+    public function providerName(): string
+    {
+        return match (config('wgad.ai.provider')) {
+            'gemini' => 'Google Gemini',
+            'groq' => 'Groq',
+            'claude' => 'Anthropic Claude',
+            'ollama' => 'a local model on this server',
+            default => 'an outside AI service',
+        };
     }
 
     public function supports(Proposal $proposal): bool
@@ -99,7 +115,7 @@ class AiScoringService
     {
         if (! $this->isAvailable()) {
             throw ValidationException::withMessages([
-                'ai' => 'AI scoring is not configured. Set ANTHROPIC_API_KEY, or WGAD_AI_PROVIDER=ollama for a local model, in the .env file.',
+                'ai' => 'AI scoring is not configured. In the .env file set WGAD_AI_PROVIDER=gemini with WGAD_AI_API_KEY (free key from Google AI Studio), ANTHROPIC_API_KEY for Claude, or WGAD_AI_PROVIDER=ollama for a local model.',
             ]);
         }
         if (! $this->isConfigured()) {
@@ -202,6 +218,13 @@ class AiScoringService
             return;
         }
 
+        // Fast hosted models get the whole checklist in one request, once per run; leftovers go one at a time below.
+        if ($scorer instanceof BatchCriterionScorer && config('wgad.ai.api.batch') && count($queue) > 1 && empty($run['batch_done'])) {
+            $this->stepBatch($proposal, $runId, $queue, $scorer);
+
+            return;
+        }
+
         $questionId = $queue[0];
         $rest = array_slice($queue, 1);
         $question = Question::find($questionId);
@@ -245,6 +268,92 @@ class AiScoringService
         if ($saved) {
             ScoreCriterion::dispatch($proposalId, $runId, $rest);
         }
+    }
+
+    /**
+     * Score every queued item in one request. Items without a usable answer, and every item when the request
+     * fails for a reason that may pass (rate limit, timeout, refusal), continue one at a time with the usual retries.
+     *
+     * @param  list<int>  $queue
+     */
+    private function stepBatch(Proposal $proposal, string $runId, array $queue, BatchCriterionScorer $scorer): void
+    {
+        $questions = Question::query()->whereIn('id', $queue)->where('is_active', true)->orderBy('sort_order')->get();
+
+        $started = $this->store->update($proposal->id, function (?array $run) use ($runId, $queue) {
+            if (($run['run_id'] ?? null) !== $runId) {
+                return null;
+            }
+            foreach ($queue as $id) {
+                $run['items'][$id] = [...($run['items'][$id] ?? self::blankItem()), 'status' => 'scoring', 'attempts' => 1, 'error' => null];
+            }
+
+            return [...$run, 'status' => 'running', 'batch_done' => true];
+        });
+        if (($started['run_id'] ?? null) !== $runId) {
+            return;
+        }
+
+        try {
+            $results = $scorer->scoreMany($questions, $proposal->title, DocxSections::toText($this->sections($proposal)));
+        } catch (AiScoringException $e) {
+            if ($e->kind === AiScoringException::FATAL) {
+                $this->handleFailure($proposal, $runId, $queue, 1, $e);
+
+                return;
+            }
+            $this->store->update($proposal->id, function (?array $run) use ($runId, $queue) {
+                if (($run['run_id'] ?? null) !== $runId) {
+                    return null;
+                }
+                foreach ($queue as $id) {
+                    $run['items'][$id] = [...$run['items'][$id], 'status' => 'pending', 'attempts' => 0];
+                }
+
+                return $run;
+            });
+            $next = ScoreCriterion::dispatch($proposal->id, $runId, $queue);
+            if ($e->kind === AiScoringException::RATE_LIMITED) {
+                $next->delay(now()->addSeconds(30));
+            }
+
+            return;
+        } catch (Throwable $e) {
+            report($e);
+            $results = [];
+        }
+
+        $now = now()->toIso8601String();
+        $leftover = [];
+        $this->store->update($proposal->id, function (?array $run) use ($runId, $queue, $results, $now, &$leftover) {
+            if (($run['run_id'] ?? null) !== $runId) {
+                return null;
+            }
+            foreach ($queue as $id) {
+                $result = $results[$id] ?? null;
+                if ($result === null) {
+                    $leftover[] = $id;
+                    $run['items'][$id] = [...$run['items'][$id], 'status' => 'pending', 'attempts' => 0];
+
+                    continue;
+                }
+                $run['items'][$id] = [
+                    ...$run['items'][$id],
+                    'status' => 'scored',
+                    'ai_score' => $result['score'],
+                    'analysis' => $result['analysis'],
+                    'recommendation' => $result['recommendation'],
+                    'evidence_sections' => $result['evidence_sections'],
+                    'error' => null,
+                    'model' => $result['model'],
+                    'evaluated_at' => $now,
+                ];
+            }
+
+            return $run;
+        });
+
+        ScoreCriterion::dispatch($proposal->id, $runId, $leftover);
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Models\Question;
 use App\Models\User;
 use App\Services\Gad\ChecklistTemplate;
 use App\Services\Gad\QuestionSync;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -37,6 +38,8 @@ class ProposalWorkflowTest extends TestCase
 
         Storage::fake('local');
         app(QuestionSync::class)->sync();
+        // These tests follow the admin assigning each proposal; automatic assignment has its own tests.
+        Settings::put(['auto_assign_scorer' => false]);
 
         $this->office = Office::factory()->create();
         $this->admin = User::factory()->admin()->create();
@@ -114,8 +117,10 @@ class ProposalWorkflowTest extends TestCase
         $this->assertSame('2', $cells[11]['F'] ?? null, 'item 3 = sum of 3.1 + 3.2');
         $this->assertSame('Women were consulted.', $cells[9]['G'] ?? null);
 
-        // Sender can download the result; another sender cannot.
-        $this->actingAs($this->sender)->getJson(route('proposals.graded', $proposal))->assertOk()->assertDownload('GAD-Score-women-in-agriculture-rev1.xlsx');
+        // The filled GAD Score Form is for the GAD office (scorer, admin); the proponent gets the commented proposal instead.
+        $this->actingAs($this->scorer)->getJson(route('proposals.graded', $proposal))->assertOk()->assertDownload('GAD-Score-Form-women-in-agriculture-rev1.xlsx');
+        $this->actingAs($this->admin)->getJson(route('proposals.graded', $proposal))->assertOk();
+        $this->actingAs($this->sender)->getJson(route('proposals.graded', $proposal))->assertForbidden();
         $this->actingAs(User::factory()->sender()->create())->getJson(route('proposals.graded', $proposal))->assertForbidden();
 
         // Scores are locked after return.

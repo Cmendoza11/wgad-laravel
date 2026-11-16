@@ -24,8 +24,9 @@ endpoints:
       subgroupDescription: ''
       title: Register
       description: |-
-        POST /api/v1/auth/register. Unlike a plain sign-up, no token is returned: an administrator must approve
-        the account first (the same rule as the web registration form).
+        POST /api/v1/auth/register. Unlike a plain sign-up, no token and no password: when an administrator
+        approves the account, a one-time password is e-mailed, and the first sign-in must replace it (the same rule
+        as the web registration form). Until then only /auth/me, /auth/refresh and /auth/logout answer.
       authenticated: false
       deprecated: false
     headers:
@@ -63,7 +64,7 @@ endpoints:
         name: role
         description: ''
         required: true
-        example: scorer
+        example: sender
         type: string
         enumValues:
           - sender
@@ -82,17 +83,6 @@ endpoints:
         exampleWasSpecified: false
         nullable: true
         deprecated: false
-      password:
-        custom: []
-        name: password
-        description: ''
-        required: true
-        example: architecto
-        type: string
-        enumValues: []
-        exampleWasSpecified: false
-        nullable: false
-        deprecated: false
       privacy_consent:
         custom: []
         name: privacy_consent
@@ -107,8 +97,7 @@ endpoints:
     cleanBodyParameters:
       name: b
       email: zbailey@example.net
-      role: scorer
-      password: architecto
+      role: sender
       privacy_consent: true
     fileParameters: []
     responses: []
@@ -134,7 +123,12 @@ endpoints:
       subgroup: ''
       subgroupDescription: ''
       title: 'Log in'
-      description: 'POST /api/v1/auth/login: 401 for wrong credentials or an unapproved account, 429 after too many failures.'
+      description: |-
+        POST /api/v1/auth/login: 401 for wrong credentials or an unapproved account. Too many wrong passwords lock
+        the account's sign-in from that address (Admin → Settings): 429 with a Retry-After header.
+
+        When two-factor sign-in is on, no token is returned yet: the answer is 202 with a challenge_id, and a 6-digit
+        code is e-mailed. Send both to POST /api/v1/auth/login/verify to get the token.
       authenticated: false
       deprecated: false
     headers:
@@ -170,6 +164,68 @@ endpoints:
     cleanBodyParameters:
       email: gbailey@example.net
       password: '|]|{+-'
+    fileParameters: []
+    responses: []
+    responseFields: []
+    auth: []
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/auth/login/verify
+    metadata:
+      custom: []
+      groupName: Authentication
+      groupDescription: |-
+
+        Register, log in, read the signed-in user, refresh and log out.
+
+        Token authentication for the REST API. The API is stateless: after login the client sends the JWT back as
+        "Authorization: Bearer <token>" on every request. Logout and refresh put the old token on the blacklist.
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Verify sign-in code'
+      description: |-
+        POST /api/v1/auth/login/verify: the challenge_id from the login answer and the 6-digit code from the e-mail.
+        Five wrong codes or 10 minutes end the challenge; log in again for a new one.
+      authenticated: false
+      deprecated: false
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      challenge_id:
+        custom: []
+        name: challenge_id
+        description: 'Must not be greater than 100 characters.'
+        required: true
+        example: b
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      code:
+        custom: []
+        name: code
+        description: 'Must not be greater than 10 characters.'
+        required: true
+        example: ngzmiy
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      challenge_id: b
+      code: ngzmiy
     fileParameters: []
     responses: []
     responseFields: []

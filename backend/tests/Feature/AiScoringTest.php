@@ -46,13 +46,20 @@ class AiScoringTest extends TestCase
         $this->app->instance(CriterionScorer::class, $this->ai);
     }
 
-    public function test_assigning_a_scorer_runs_ai_scoring_for_every_criterion()
+    public function test_the_ai_runs_only_when_the_scorer_asks_for_the_wgad_assistant()
     {
         $proposal = $this->docxProposal();
 
         $this->actingAs($this->admin)
             ->patchJson(route('admin.proposals.assign', $proposal), ['scorer_id' => $this->scorer->id])
             ->assertSuccessful();
+
+        // Assigned or accepted proposals start without AI suggestions.
+        $this->assertNull(app(AiRunStore::class)->get($proposal->id));
+        $this->assertSame([], $this->ai->calls);
+
+        // "Use WGAD Assistant".
+        $this->actingAs($this->scorer)->postJson(route('scoring.ai.run', $proposal), ['target' => 'all'])->assertSuccessful();
 
         $run = $this->aiRun($proposal);
         $this->assertSame('completed', $run['status']);

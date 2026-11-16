@@ -38,7 +38,14 @@ return [
     'spa_index' => env('WGAD_SPA_INDEX', public_path('spa/index.html')),
 
     /*
-    | AI-assisted scoring. Two providers:
+    | AI-assisted scoring. Providers:
+    | - "gemini": Google's Gemini API (free tier with an AI Studio key, https://aistudio.google.com/apikey). Fast: the
+    |   whole checklist is scored in one request. The proposal text is sent to Google, and on the free tier Google may
+    |   use it to improve its products.
+    | - "groq": Groq's API (free tier with a key from https://console.groq.com/keys). Very fast, but the free tier's
+    |   token-per-minute cap is too small for long proposals.
+    | - "openai": any other OpenAI-compatible chat completions API (OpenRouter, a campus vLLM server, ...):
+    |   set WGAD_AI_BASE_URL, WGAD_AI_API_KEY and WGAD_AI_MODEL.
     | - "claude": the Anthropic API (paid). The key lives in config/services.php (ANTHROPIC_API_KEY) and never leaves
     |   the server. The proposal text is sent to Anthropic.
     | - "ollama": an open-weight model run by Ollama (https://ollama.com) on this server or the campus network. Free,
@@ -49,7 +56,13 @@ return [
         'provider' => env('WGAD_AI_PROVIDER', 'claude'),
         // The model of the chosen provider: a Claude model id, or an Ollama model name (`ollama pull <name>` first).
         // An empty WGAD_AI_MODEL= line also falls back to the provider's default.
-        'model' => env('WGAD_AI_MODEL') ?: (env('WGAD_AI_PROVIDER') === 'ollama' ? 'qwen3:4b' : 'claude-opus-5-5'),
+        'model' => env('WGAD_AI_MODEL') ?: match (env('WGAD_AI_PROVIDER', 'claude')) {
+            'ollama' => 'qwen3:4b',
+            'gemini' => 'gemini-3.5-flash-lite',
+            'groq' => 'openai/gpt-oss-120b',
+            'openai' => null,
+            default => 'claude-opus-5-5',
+        },
         // Claude only: how much the model reasons before answering (low, medium, high, xhigh, max).
         'effort' => env('WGAD_AI_EFFORT', 'medium'),
         // Attempts per criterion before it is marked failed (invalid answers, timeouts, server errors).
@@ -59,6 +72,18 @@ return [
         'timeout' => (float) env('WGAD_AI_TIMEOUT', 50),
         // Documents longer than this are rejected instead of being silently truncated.
         'max_document_chars' => (int) env('WGAD_AI_MAX_DOCUMENT_CHARS', 400000),
+        // gemini, groq and openai: the API key and the chat completions base URL (preset for gemini and groq).
+        'api' => [
+            'key' => env('WGAD_AI_API_KEY'),
+            'url' => env('WGAD_AI_BASE_URL') ?: match (env('WGAD_AI_PROVIDER')) {
+                'gemini' => 'https://generativelanguage.googleapis.com/v1beta/openai',
+                'groq' => 'https://api.groq.com/openai/v1',
+                default => null,
+            },
+            // Score every checklist item in one request instead of one request per item: about 17x fewer requests,
+            // which is what keeps a free tier's per-minute and per-day limits from being hit.
+            'batch' => (bool) env('WGAD_AI_BATCH', true),
+        ],
         'ollama' => [
             'url' => env('WGAD_OLLAMA_URL', 'http://127.0.0.1:11434'),
             // Tokens the model reads at once (prompt + proposal + answer). Larger fits longer proposals but needs more

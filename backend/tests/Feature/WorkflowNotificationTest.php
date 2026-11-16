@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Notifications\TwoFactorCodeNotification;
 use App\Notifications\WorkflowNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -46,7 +47,18 @@ class WorkflowNotificationTest extends TestCase
 
         $this->assertSame('http://localhost:5173/scoring/7', $mail->actionUrl);
         $this->assertStringContainsString('Gender and Development (GAD) Office', $mail->salutation);
-        $this->assertStringContainsString('Bongabong Campus', $mail->salutation);
+
+        // The branded layout names the institution and campus in every e-mail's header and footer.
+        $html = (string) $mail->render();
+        $this->assertStringContainsString('Mindoro State University – Bongabong Campus', $html);
+        $this->assertStringContainsString('#6a30cf', $html);
+    }
+
+    public function test_one_time_codes_are_shown_in_the_large_code_box()
+    {
+        $html = (string) (new TwoFactorCodeNotification('069571'))->toMail(User::factory()->make(['name' => 'Ana']))->render();
+
+        $this->assertMatchesRegularExpression('/class="code-value"[^>]*>\s*069571\s*</', $html);
     }
 
     public function test_in_app_notifications_are_stored_at_once_while_emails_wait_for_the_queue()

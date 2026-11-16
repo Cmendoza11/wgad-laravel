@@ -41,4 +41,28 @@ enum GadRating: string
             self::GenderResponsive => 'Proposed project is gender-responsive (the proponent is to be commended).',
         };
     }
+
+    /**
+     * The GAD evaluator's comment for the proposal's signature block, worded after the GAD Score Form interpretation,
+     * e.g. "Proposed project is gender-sensitive with 13.5 GAD Score (Project passes the GAD test)."
+     */
+    public function remark(float $total): string
+    {
+        $score = self::formatScore($total);
+
+        return match ($this) {
+            self::Invisible => "GAD is invisible in the project with {$score} GAD Score (needs GAD technical assistance).",
+            self::ConditionalPass => "Proposed project has promising GAD prospects with {$score} GAD Score (proposal earning a \"conditional pass\").",
+            self::GenderSensitive => "Proposed project is gender-sensitive with {$score} GAD Score (Project passes the GAD test).",
+            self::GenderResponsive => "Proposed project is gender-responsive with {$score} GAD Score (the Proponent to be commended).",
+        };
+    }
+
+    /**
+     * 13.5 => "13.5", 14.0 => "14", 3.67 => "3.67".
+     */
+    public static function formatScore(float $score): string
+    {
+        return rtrim(rtrim(number_format(round($score, 2), 2, '.', ''), '0'), '.');
+    }
 }

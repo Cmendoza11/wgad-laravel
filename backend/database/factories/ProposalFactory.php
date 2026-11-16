@@ -57,4 +57,19 @@ class ProposalFactory extends Factory
             ];
         });
     }
+
+    /**
+     * Turned away by the scorer before scoring, with one of the ready-made reasons.
+     */
+    public function rejected(User $scorer): static
+    {
+        return $this->state(fn () => [
+            'status' => ProposalStatus::Rejected,
+            'assigned_scorer_id' => $scorer->id,
+            'assigned_at' => now()->subDay(),
+            'rejection_reason' => fake()->randomElement(['wrong_document', 'incomplete', 'no_gender_content']),
+            'rejected_at' => now(),
+            'rejected_by' => $scorer->id,
+        ]);
+    }
 }

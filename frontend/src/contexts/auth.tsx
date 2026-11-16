@@ -1,6 +1,6 @@
 import { api, ensureCsrfCookie } from '@/lib/api';
 import { type AppNotification, type Role, type User } from '@/types';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 interface Notifications {
     unread: number;
@@ -12,19 +12,30 @@ interface AuthPayload {
     notifications: Notifications;
 }
 
+/** Step 1 either signs in, or (two-factor sign-in on) asks for the code e-mailed to `email`. */
+export type LoginResult = { user: User } | { twoFactor: { email: string; expiresIn: number } };
+
 interface AuthContextValue {
     user: User | null;
     notifications: Notifications | null;
     /** True until the first GET /api/user has answered. */
     loading: boolean;
-    login: (credentials: { email: string; password: string; remember: boolean }) => Promise<User>;
+    login: (credentials: { email: string; password: string; remember: boolean }) => Promise<LoginResult>;
+    /** Step 2 of two-factor sign-in: the 6-digit code from the e-mail. */
+    verifyTwoFactor: (code: string) => Promise<User>;
+    resendTwoFactor: () => Promise<void>;
     logout: () => Promise<void>;
     /** Re-read the user and notifications (after navigation or a profile change). */
-    refresh: () => Promise<void>;
+    refresh: (options?: { force?: boolean }) => Promise<void>;
     setUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/** Where a signed-in user belongs: choosing their own password first, otherwise their role's home page. */
+export function homePathFor(user: User): string {
+    return user.must_change_password ? '/set-password' : homePathByRole[user.role];
+}
 
 export const homePathByRole: Record<Role, string> = {
     admin: '/admin',
@@ -42,17 +53,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setNotifications(payload?.notifications ?? null);
     };
 
-    const refresh = useCallback(async () => {
-        try {
-            const res = await api.get<AuthPayload>('/user');
-            apply(res.data);
-        } catch {
-            apply(null);
-        }
+    const lastLoaded = useRef(0);
+    const pending = useRef<Promise<void> | null>(null);
+
+    /**
+     * Reload the user and notifications. Calls that overlap share one request, and a call within a few seconds of
+     * the last load is skipped (pass force to always ask), so page changes do not each wait on /user.
+     */
+    const refresh = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
+        if (pending.current) return pending.current;
+        if (!force && Date.now() - lastLoaded.current < 5000) return;
+
+        pending.current = (async () => {
+            try {
+                const res = await api.get<AuthPayload>('/user');
+                apply(res.data);
+            } catch {
+                apply(null);
+            } finally {
+                lastLoaded.current = Date.now();
+                pending.current = null;
+            }
+        })();
+        return pending.current;
     }, []);
 
     useEffect(() => {
-        refresh().finally(() => setLoading(false));
+        refresh({ force: true }).finally(() => setLoading(false));
 
         // Any 401 from the API (expired session, deactivated account) signs the user out locally.
         const onUnauthenticated = () => apply(null);
@@ -62,9 +89,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const login = async (credentials: { email: string; password: string; remember: boolean }) => {
         await ensureCsrfCookie(true);
-        const res = await api.post<AuthPayload>('/login', credentials);
+        const res = await api.post<AuthPayload | { two_factor: true; email: string; expires_in: number }>('/login', credentials);
+        if ('two_factor' in res.data) {
+            return { twoFactor: { email: res.data.email, expiresIn: res.data.expires_in } };
+        }
+        apply(res.data);
+        return { user: res.data.user };
+    };
+
+    const verifyTwoFactor = async (code: string) => {
+        const res = await api.post<AuthPayload>('/login/two-factor', { code });
         apply(res.data);
         return res.data.user;
+    };
+
+    const resendTwoFactor = async () => {
+        await api.post('/login/two-factor/resend');
     };
 
     const logout = async () => {
@@ -76,7 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return (
-        <AuthContext.Provider value={{ user, notifications, loading, login, logout, refresh, setUser: setUserState }}>
+        <AuthContext.Provider
+            value={{ user, notifications, loading, login, verifyTwoFactor, resendTwoFactor, logout, refresh, setUser: setUserState }}
+        >
             {children}
         </AuthContext.Provider>
     );

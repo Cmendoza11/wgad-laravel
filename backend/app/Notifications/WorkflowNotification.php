@@ -66,6 +66,6 @@ class WorkflowNotification extends Notification implements ShouldQueue
             $mail->action('Open the GAD Scoring System', rtrim((string) config('app.frontend_url'), '/').$this->url);
         }
 
-        return $mail->salutation(Settings::get('office_name')."\n".Settings::get('institution_name').' – '.Settings::get('campus_name'));
+        return $mail->salutation('— '.Settings::get('office_name'));
     }
 }

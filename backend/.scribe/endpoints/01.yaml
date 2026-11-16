@@ -397,14 +397,14 @@ endpoints:
         name: id
         description: 'The ID of the proposal.'
         required: true
-        example: 16
+        example: 1
         type: integer
         enumValues: []
         exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      id: 16
+      id: 1
     queryParameters:
       include:
         custom: []
@@ -464,14 +464,14 @@ endpoints:
         name: id
         description: 'The ID of the proposal.'
         required: true
-        example: 16
+        example: 1
         type: integer
         enumValues: []
         exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      id: 16
+      id: 1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters: []
@@ -518,14 +518,14 @@ endpoints:
         name: proposal_id
         description: 'The ID of the proposal.'
         required: true
-        example: 16
+        example: 1
         type: integer
         enumValues: []
         exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      proposal_id: 16
+      proposal_id: 1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:
@@ -714,14 +714,14 @@ endpoints:
         name: id
         description: 'The ID of the proposal.'
         required: true
-        example: 16
+        example: 1
         type: integer
         enumValues: []
         exampleWasSpecified: false
         nullable: false
         deprecated: false
     cleanUrlParameters:
-      id: 16
+      id: 1
     queryParameters: []
     cleanQueryParameters: []
     bodyParameters:

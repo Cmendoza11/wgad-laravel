@@ -9,7 +9,7 @@ use RuntimeException;
 use ZipArchive;
 
 /**
- * Reads and writes the GAD checklist workbook (HGDG "Proj Design" sheet) without external libraries.
+ * Reads and fills the GAD Score Form workbook (HGDG "Proj Design" sheet) without external libraries.
  * Ported from the legacy backend/wgad_excel.php.
  */
 class ChecklistTemplate
@@ -20,14 +20,33 @@ class ChecklistTemplate
 
     private const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
+    /**
+     * Cell styles already copied with text wrapping during the current export, original index => copy index.
+     *
+     * @var array<int, int>
+     */
+    private array $wrappedStyles = [];
+
+    /**
+     * The GAD Score Form ("Proj Design" sheet of the HGDG checklist) used by the GAD office.
+     */
     public static function defaultPath(): string
     {
-        return storage_path('app/templates/GAD-Checklist-Hack4Gov.xlsx');
+        return resource_path('templates/GAD-Score-Form.xlsx');
     }
 
     /**
      * @return array{
-     *     meta: array{sheetName: string, sheetPath: string, scoreCol: int, commentCol: int, totalRow: ?int},
+     *     meta: array{
+     *         sheetName: string,
+     *         sheetPath: string,
+     *         scoreCol: int,
+     *         commentCol: int,
+     *         totalRow: ?int,
+     *         responseCols: array{no: ?int, partly: ?int, yes: ?int},
+     *         headerCells: array<string, array{row: int, col: int, label: string}>,
+     *         bands: list<array{min: float, text: string}>
+     *     },
      *     items: list<array{item_code: string, parent_code: ?string, question_text: string, max_score: float, allowed_scores: list<float>, excel_row: int}>
      * }
      */
@@ -48,6 +67,7 @@ class ChecklistTemplate
         $scoreCol = 5;
         $commentCol = 6;
         $totalRow = null;
+        $responseCols = ['no' => null, 'partly' => null, 'yes' => null];
         foreach ($rows as $r => $cells) {
             foreach ($cells as $c => $text) {
                 if (preg_match('/Score\s+for\s+the\s+element/i', $text)) {
@@ -58,6 +78,13 @@ class ChecklistTemplate
                 }
                 if ($c === 0 && preg_match('/^TOTAL\s+GAD\s+SCORE/i', $text)) {
                     $totalRow = $r;
+                }
+                if (preg_match('/^No\b/i', $text)) {
+                    $responseCols['no'] ??= $c;
+                } elseif (preg_match('/^Partly\s+yes/i', $text)) {
+                    $responseCols['partly'] ??= $c;
+                } elseif (preg_match('/^Yes\b/i', $text)) {
+                    $responseCols['yes'] ??= $c;
                 }
             }
         }
@@ -96,22 +123,32 @@ class ChecklistTemplate
                 'scoreCol' => $scoreCol,
                 'commentCol' => $commentCol,
                 'totalRow' => $totalRow,
+                'responseCols' => $responseCols,
+                'headerCells' => $this->headerCells($rows, $items[0]['excel_row']),
+                'bands' => $this->interpretationBands($rows, $totalRow),
             ],
             'items' => $items,
         ];
     }
 
     /**
-     * Copy the template to $outputPath, writing scores and comments into their cells.
+     * Copy the template to $outputPath and fill it in the way the GAD office fills the form by hand:
+     *  - header: program/project title, office, proponent(s) and their position(s);
+     *  - col. 2: each score in its response column (No / Partly yes / Yes); an element with sub-items shows
+     *    the sum of its sub-items per column;
+     *  - col. 3: the score of every element (sub-items stay empty so the template's SUM total stays right);
+     *  - col. 4: the comments, one block per merged comment cell, and the interpretation beside the total.
      *
-     * @param  array<int, array{score: ?float, comment: ?string}>  $cellsByRow  keyed by 1-based Excel row
+     * @param  array<int, array{code: string, score: ?float, max: float, comment: ?string, parent_row: ?int}>  $rows  keyed by 1-based Excel row
+     * @param  array{program_title?: ?string, project_title?: ?string, office?: ?string, proponents?: ?string, positions?: ?string}  $details
      */
-    public function export(string $templatePath, string $outputPath, array $cellsByRow, float $total): void
+    public function export(string $templatePath, string $outputPath, array $rows, float $total, array $details = []): void
     {
         $meta = $this->parse($templatePath)['meta'];
 
         $zip = $this->open($templatePath);
         $sheetXml = $zip->getFromName($meta['sheetPath']);
+        $stylesXml = $zip->getFromName('xl/styles.xml');
         if ($sheetXml === false) {
             $zip->close();
             throw new RuntimeException('Worksheet not found in the checklist template.');
@@ -123,13 +160,28 @@ class ChecklistTemplate
         $xp = new DOMXPath($dom);
         $xp->registerNamespace('x', self::NS_MAIN);
 
-        foreach ($cellsByRow as $row => $cell) {
-            $this->setCell($dom, $xp, $row, $meta['scoreCol'], $cell['score']);
-            $this->setCell($dom, $xp, $row, $meta['commentCol'], $cell['comment'] ?? '');
+        $styles = null;
+        if ($stylesXml !== false) {
+            $styles = new DOMDocument;
+            $styles->preserveWhiteSpace = true;
+            $styles->loadXML($stylesXml);
         }
 
+        $layout = $this->layout($xp);
+        $this->wrappedStyles = [];
+
+        $this->fillHeader($dom, $xp, $styles, $layout, $meta['headerCells'], $details);
+        $this->fillScores($dom, $xp, $meta, $rows);
+        $this->fillComments($dom, $xp, $layout, $meta['commentCol'], $rows);
+
         if ($meta['totalRow'] !== null) {
-            $this->setCell($dom, $xp, $meta['totalRow'], $meta['scoreCol'], round($total, 2));
+            $this->setCell($dom, $xp, $meta['totalRow'], $meta['scoreCol'], round($total, 2), keepFormula: true);
+
+            $result = $this->interpretation($meta['bands'], $total);
+            if ($result !== null) {
+                $this->setCell($dom, $xp, $meta['totalRow'], $meta['commentCol'], $result);
+                $this->fitRowHeight($xp, $layout, $meta['totalRow'], $meta['commentCol'], $result);
+            }
         }
 
         $out = new ZipArchive;
@@ -148,12 +200,323 @@ class ChecklistTemplate
 
                 continue;
             }
-            $content = $name === $meta['sheetPath'] ? $dom->saveXML() : $zip->getFromIndex($i);
+            $content = match (true) {
+                $name === $meta['sheetPath'] => $dom->saveXML(),
+                $name === 'xl/styles.xml' && $styles !== null => $styles->saveXML(),
+                default => $zip->getFromIndex($i),
+            };
             $out->addFromString($name, $content === false ? '' : $content);
         }
 
         $zip->close();
         $out->close();
+    }
+
+    /**
+     * The interpretation line of the band the total falls in, e.g. "Proposed project is gender-sensitive (Project passes the GAD test)."
+     *
+     * @param  list<array{min: float, text: string}>  $bands
+     */
+    public function interpretation(array $bands, float $total): ?string
+    {
+        $match = null;
+        foreach ($bands as $band) {
+            if ($total + 0.0001 >= $band['min'] && ($match === null || $band['min'] >= $match['min'])) {
+                $match = $band;
+            }
+        }
+
+        return $match['text'] ?? null;
+    }
+
+    /**
+     * @param  array<string, array{row: int, col: int, label: string}>  $headerCells
+     * @param  array{program_title?: ?string, project_title?: ?string, office?: ?string, proponents?: ?string, positions?: ?string}  $details
+     * @param  array{widths: array<int, float>, defaultWidth: float, defaultHeight: float, merges: list<array{0: int, 1: int, 2: int, 3: int}>}  $layout
+     */
+    private function fillHeader(DOMDocument $dom, DOMXPath $xp, ?DOMDocument $styles, array $layout, array $headerCells, array $details): void
+    {
+        foreach ($headerCells as $key => $cell) {
+            if (! array_key_exists($key, $details)) {
+                continue;
+            }
+
+            $value = trim((string) $details[$key]);
+            $text = $value === '' ? $cell['label'] : $cell['label'].' '.$value;
+
+            $node = $this->setCell($dom, $xp, $cell['row'], $cell['col'], $text);
+            if ($styles !== null && $node->hasAttribute('s')) {
+                $node->setAttribute('s', (string) $this->wrappingStyle($styles, (int) $node->getAttribute('s')));
+            }
+            $this->fitRowHeight($xp, $layout, $cell['row'], $cell['col'], $text);
+        }
+    }
+
+    /**
+     * @param  array{scoreCol: int, responseCols: array{no: ?int, partly: ?int, yes: ?int}}  $meta
+     * @param  array<int, array{code: string, score: ?float, max: float, comment: ?string, parent_row: ?int}>  $rows
+     */
+    private function fillScores(DOMDocument $dom, DOMXPath $xp, array $meta, array $rows): void
+    {
+        $columnSums = [];
+        foreach ($rows as $row => $item) {
+            if ($item['parent_row'] === null || $item['score'] === null) {
+                continue;
+            }
+            $col = $this->responseColumn($meta['responseCols'], $item['score'], $item['max']);
+            if ($col !== null) {
+                $this->setCell($dom, $xp, $row, $col, round($item['score'], 2), keepFormula: true);
+                $columnSums[$item['parent_row']][$col] = ($columnSums[$item['parent_row']][$col] ?? 0) + $item['score'];
+            }
+        }
+
+        foreach ($rows as $row => $item) {
+            if ($item['parent_row'] !== null || $item['score'] === null) {
+                continue;
+            }
+
+            if (isset($columnSums[$row])) {
+                foreach ($columnSums[$row] as $col => $sum) {
+                    $this->setCell($dom, $xp, $row, $col, round(min($sum, $item['max']), 2), keepFormula: true);
+                }
+            } else {
+                $col = $this->responseColumn($meta['responseCols'], $item['score'], $item['max']);
+                if ($col !== null) {
+                    $this->setCell($dom, $xp, $row, $col, round($item['score'], 2), keepFormula: true);
+                }
+            }
+
+            $this->setCell($dom, $xp, $row, $meta['scoreCol'], round($item['score'], 2), keepFormula: true);
+        }
+    }
+
+    /**
+     * Comments share a merged cell per group of items (e.g. G15:G24 covers items 4 to 8), so the comments of a
+     * group are written together into the group's top cell, labelled by item when there is more than one.
+     *
+     * @param  array{widths: array<int, float>, defaultWidth: float, defaultHeight: float, merges: list<array{0: int, 1: int, 2: int, 3: int}>}  $layout
+     * @param  array<int, array{code: string, score: ?float, max: float, comment: ?string, parent_row: ?int}>  $rows
+     */
+    private function fillComments(DOMDocument $dom, DOMXPath $xp, array $layout, int $commentCol, array $rows): void
+    {
+        $groups = [];
+        foreach ($rows as $row => $item) {
+            $comment = trim((string) $item['comment']);
+            if ($comment === '') {
+                continue;
+            }
+            $range = $this->mergedRange($layout['merges'], $row, $commentCol);
+            $anchor = $range === null ? $row : $range[1];
+            $groups[$anchor][] = ['code' => $item['code'], 'comment' => $comment];
+        }
+
+        foreach ($groups as $anchor => $comments) {
+            $text = count($comments) === 1
+                ? $comments[0]['comment']
+                : implode("\n", array_map(fn ($c) => $c['code'].' – '.$c['comment'], $comments));
+
+            $this->setCell($dom, $xp, $anchor, $commentCol, $text);
+            $this->fitRowHeight($xp, $layout, $anchor, $commentCol, $text);
+        }
+    }
+
+    /**
+     * @param  array{no: ?int, partly: ?int, yes: ?int}  $responseCols
+     */
+    private function responseColumn(array $responseCols, float $score, float $max): ?int
+    {
+        return match (true) {
+            $score <= 0.0001 => $responseCols['no'],
+            $score >= $max - 0.0001 => $responseCols['yes'],
+            default => $responseCols['partly'],
+        };
+    }
+
+    /**
+     * Header labels such as "PROJECT TITLE:" above the checklist, keyed by the detail that fills them.
+     *
+     * @param  array<int, array<int, string>>  $rows
+     * @return array<string, array{row: int, col: int, label: string}>
+     */
+    private function headerCells(array $rows, int $firstItemRow): array
+    {
+        $patterns = [
+            'program_title' => '/^PROGRAM\s+TITLE/i',
+            'project_title' => '/^PROJECT\s+TITLE/i',
+            'office' => '/^DEPARTMENT|^COLLEGE|^OFFICE/i',
+            'proponents' => '/^PROPONENT/i',
+            'positions' => '/^POSITION|^DESIGNATION/i',
+        ];
+
+        $cells = [];
+        foreach ($rows as $r => $columns) {
+            if ($r >= $firstItemRow) {
+                break;
+            }
+            foreach ($columns as $c => $text) {
+                foreach ($patterns as $key => $pattern) {
+                    if (! isset($cells[$key]) && preg_match($pattern, $text)) {
+                        $colon = strpos($text, ':');
+                        $label = $colon === false ? rtrim($text).':' : substr($text, 0, $colon + 1);
+                        $cells[$key] = ['row' => $r, 'col' => $c, 'label' => trim($label)];
+                    }
+                }
+            }
+        }
+
+        return $cells;
+    }
+
+    /**
+     * The "Interpretation of the GAD score" table under the total: "8.0-14.9 | Proposed project is gender-sensitive ...".
+     *
+     * @param  array<int, array<int, string>>  $rows
+     * @return list<array{min: float, text: string}>
+     */
+    private function interpretationBands(array $rows, ?int $totalRow): array
+    {
+        $bands = [];
+        foreach ($rows as $r => $cells) {
+            if ($totalRow === null || $r <= $totalRow) {
+                continue;
+            }
+            $range = $cells[0] ?? '';
+            $text = trim($cells[1] ?? '');
+            if ($text !== '' && preg_match('/^\s*(\d+(?:\.\d+)?)\s*\D{1,3}\s*\d+(?:\.\d+)?\s*$/u', $range, $m)) {
+                $bands[] = ['min' => (float) $m[1], 'text' => $text];
+            }
+        }
+
+        return $bands;
+    }
+
+    /**
+     * Column widths, row height default and merged ranges, used to grow rows so that filled-in text prints in full.
+     *
+     * @return array{widths: array<int, float>, defaultWidth: float, defaultHeight: float, merges: list<array{0: int, 1: int, 2: int, 3: int}>}
+     */
+    private function layout(DOMXPath $xp): array
+    {
+        $format = $xp->query('//x:worksheet/x:sheetFormatPr')->item(0);
+        $defaultWidth = $format instanceof DOMElement && $format->hasAttribute('defaultColWidth') ? (float) $format->getAttribute('defaultColWidth') : 8.43;
+        $defaultHeight = $format instanceof DOMElement && $format->hasAttribute('defaultRowHeight') ? (float) $format->getAttribute('defaultRowHeight') : 15.0;
+
+        $widths = [];
+        foreach ($xp->query('//x:worksheet/x:cols/x:col') ?: [] as $col) {
+            /** @var DOMElement $col */
+            for ($i = (int) $col->getAttribute('min'); $i <= (int) $col->getAttribute('max'); $i++) {
+                $widths[$i - 1] = (float) $col->getAttribute('width');
+            }
+        }
+
+        $merges = [];
+        foreach ($xp->query('//x:worksheet/x:mergeCells/x:mergeCell') ?: [] as $merge) {
+            /** @var DOMElement $merge */
+            if (preg_match('/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/', $merge->getAttribute('ref'), $m)) {
+                $merges[] = [self::columnIndex($m[1]), (int) $m[2], self::columnIndex($m[3]), (int) $m[4]];
+            }
+        }
+
+        return ['widths' => $widths, 'defaultWidth' => $defaultWidth, 'defaultHeight' => $defaultHeight, 'merges' => $merges];
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int, 2: int, 3: int}>  $merges
+     * @return array{0: int, 1: int, 2: int, 3: int}|null [firstCol, firstRow, lastCol, lastRow]
+     */
+    private function mergedRange(array $merges, int $row, int $col): ?array
+    {
+        foreach ($merges as $range) {
+            if ($col >= $range[0] && $col <= $range[2] && $row >= $range[1] && $row <= $range[3]) {
+                return $range;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Excel does not grow rows for wrapped text it did not lay out itself, so estimate the lines the text needs
+     * (10 pt Arial) and make the cell's rows tall enough for it.
+     *
+     * @param  array{widths: array<int, float>, defaultWidth: float, defaultHeight: float, merges: list<array{0: int, 1: int, 2: int, 3: int}>}  $layout
+     */
+    private function fitRowHeight(DOMXPath $xp, array $layout, int $row, int $col, string $text): void
+    {
+        [$firstCol, $firstRow, $lastCol, $lastRow] = $this->mergedRange($layout['merges'], $row, $col) ?? [$col, $row, $col, $row];
+
+        $width = 0.0;
+        for ($c = $firstCol; $c <= $lastCol; $c++) {
+            $width += $layout['widths'][$c] ?? $layout['defaultWidth'];
+        }
+        $charsPerLine = max(1, (int) floor($width * 1.05));
+
+        $lines = 0;
+        foreach (preg_split('/\R/u', $text) ?: [] as $paragraph) {
+            $lines += max(1, (int) ceil(mb_strlen($paragraph) * 1.1 / $charsPerLine));
+        }
+        $needed = $lines * 12.75 + 4;
+
+        $rowNodes = [];
+        $current = 0.0;
+        for ($r = $firstRow; $r <= $lastRow; $r++) {
+            $node = $xp->query("//x:worksheet/x:sheetData/x:row[@r='{$r}']")->item(0);
+            $rowNodes[$r] = $node instanceof DOMElement ? $node : null;
+            $current += $node instanceof DOMElement && $node->hasAttribute('ht') ? (float) $node->getAttribute('ht') : $layout['defaultHeight'];
+        }
+
+        $last = $rowNodes[$lastRow];
+        if ($needed <= $current || $last === null) {
+            return;
+        }
+
+        $lastHeight = $last->hasAttribute('ht') ? (float) $last->getAttribute('ht') : $layout['defaultHeight'];
+        $last->setAttribute('ht', (string) round($lastHeight + $needed - $current, 2));
+        $last->setAttribute('customHeight', '1');
+    }
+
+    /**
+     * Index of a copy of cell style $index that wraps text (the style itself when it already does).
+     */
+    private function wrappingStyle(DOMDocument $styles, int $index): int
+    {
+        if (isset($this->wrappedStyles[$index])) {
+            return $this->wrappedStyles[$index];
+        }
+
+        return $this->wrappedStyles[$index] = $this->copyStyleWithWrap($styles, $index);
+    }
+
+    private function copyStyleWithWrap(DOMDocument $styles, int $index): int
+    {
+        $xp = new DOMXPath($styles);
+        $xp->registerNamespace('x', self::NS_MAIN);
+        $cellXfs = $xp->query('//x:styleSheet/x:cellXfs')->item(0);
+        $xf = $xp->query('//x:styleSheet/x:cellXfs/x:xf')->item($index);
+        if (! $cellXfs instanceof DOMElement || ! $xf instanceof DOMElement) {
+            return $index;
+        }
+
+        $alignment = $xp->query('x:alignment', $xf)->item(0);
+        if ($alignment instanceof DOMElement && $alignment->getAttribute('wrapText') === '1') {
+            return $index;
+        }
+
+        $copy = $xf->cloneNode(true);
+        assert($copy instanceof DOMElement);
+        $copyAlignment = $xp->query('x:alignment', $copy)->item(0);
+        if (! $copyAlignment instanceof DOMElement) {
+            $copyAlignment = $styles->createElementNS(self::NS_MAIN, 'alignment');
+            $copy->insertBefore($copyAlignment, $copy->firstChild);
+        }
+        $copyAlignment->setAttribute('wrapText', '1');
+        $copy->setAttribute('applyAlignment', '1');
+        $cellXfs->appendChild($copy);
+
+        $count = $xp->query('x:xf', $cellXfs)->length;
+        $cellXfs->setAttribute('count', (string) $count);
+
+        return $count - 1;
     }
 
     /**
@@ -350,7 +713,11 @@ class ChecklistTemplate
         return $rows;
     }
 
-    private function setCell(DOMDocument $dom, DOMXPath $xp, int $rowNum, int $colIndex, float|string|null $value): void
+    /**
+     * Write a value into a cell, keeping its style. Rows and cells that are missing are inserted in sheet order.
+     * With $keepFormula a formula cell keeps its formula and only gets $value as its cached result.
+     */
+    private function setCell(DOMDocument $dom, DOMXPath $xp, int $rowNum, int $colIndex, float|string|null $value, bool $keepFormula = false): DOMElement
     {
         $sheetData = $xp->query('//x:worksheet/x:sheetData')->item(0);
         if (! $sheetData instanceof DOMElement) {
@@ -361,7 +728,15 @@ class ChecklistTemplate
         if (! $row instanceof DOMElement) {
             $row = $dom->createElementNS(self::NS_MAIN, 'row');
             $row->setAttribute('r', (string) $rowNum);
-            $sheetData->appendChild($row);
+            $next = null;
+            foreach ($xp->query('x:row', $sheetData) ?: [] as $existing) {
+                /** @var DOMElement $existing */
+                if ((int) $existing->getAttribute('r') > $rowNum) {
+                    $next = $existing;
+                    break;
+                }
+            }
+            $sheetData->insertBefore($row, $next);
         }
 
         $ref = self::columnLetters($colIndex).$rowNum;
@@ -369,17 +744,36 @@ class ChecklistTemplate
         if (! $cell instanceof DOMElement) {
             $cell = $dom->createElementNS(self::NS_MAIN, 'c');
             $cell->setAttribute('r', $ref);
-            $row->appendChild($cell);
+            $previous = null;
+            $next = null;
+            foreach ($xp->query('x:c', $row) ?: [] as $existing) {
+                /** @var DOMElement $existing */
+                if (preg_match('/^([A-Z]+)/', $existing->getAttribute('r'), $m) && self::columnIndex($m[1]) > $colIndex) {
+                    $next = $existing;
+                    break;
+                }
+                $previous = $existing;
+            }
+            // A cell missing from the template takes the look (borders, alignment) of its left neighbour.
+            if ($previous !== null && $previous->hasAttribute('s')) {
+                $cell->setAttribute('s', $previous->getAttribute('s'));
+            }
+            $row->insertBefore($cell, $next);
         }
+
+        $formula = $keepFormula ? $xp->query('x:f', $cell)->item(0) : null;
         while ($cell->firstChild) {
             $cell->removeChild($cell->firstChild);
         }
 
         if (is_float($value) || is_int($value)) {
             $cell->removeAttribute('t');
+            if ($formula !== null) {
+                $cell->appendChild($formula);
+            }
             $cell->appendChild($dom->createElementNS(self::NS_MAIN, 'v', (string) $value));
 
-            return;
+            return $cell;
         }
 
         $cell->setAttribute('t', 'inlineStr');
@@ -389,6 +783,8 @@ class ChecklistTemplate
         $t->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
         $is->appendChild($t);
         $cell->appendChild($is);
+
+        return $cell;
     }
 
     private static function columnIndex(string $letters): int

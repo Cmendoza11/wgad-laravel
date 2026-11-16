@@ -45,6 +45,42 @@ final class ScoringPrompt
         'additionalProperties' => false,
     ];
 
+    /** JSON schema of a whole-checklist answer: one entry per item, matched back by item_code. */
+    public const BATCH_SCHEMA = [
+        'type' => 'object',
+        'properties' => [
+            'items' => [
+                'type' => 'array',
+                'items' => [
+                    'type' => 'object',
+                    'properties' => ['item_code' => ['type' => 'string']] + self::SCHEMA['properties'],
+                    'required' => ['item_code', 'score', 'analysis', 'recommendation', 'evidence_sections'],
+                    'additionalProperties' => false,
+                ],
+            ],
+        ],
+        'required' => ['items'],
+        'additionalProperties' => false,
+    ];
+
+    /**
+     * The request for every listed item at once (providers that score the whole checklist in one call).
+     *
+     * @param  iterable<Question>  $questions
+     */
+    public static function items(iterable $questions): string
+    {
+        $blocks = [];
+        foreach ($questions as $question) {
+            $blocks[] = self::item($question);
+        }
+
+        return "Score every checklist item below, each on its own and with the same rules. Answer with JSON of the form\n"
+            .'{"items": [{"item_code": "...", "score": 0, "analysis": "...", "recommendation": "...", "evidence_sections": [1]}]}'
+            ."\nwith exactly one entry per item, in the same order, using the item code given.\n\n"
+            .implode("\n\n---\n\n", $blocks);
+    }
+
     public static function instructions(): string
     {
         $institution = trim(Settings::get('institution_name').', '.Settings::get('campus_name'), ', ');

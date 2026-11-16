@@ -3,7 +3,21 @@ import { NavUser } from '@/components/nav-user';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useUser } from '@/contexts/auth';
 import { type NavGroup, type Role } from '@/types';
-import { Building2, ClipboardCheck, FileText, LayoutGrid, ListChecks, ScrollText, Send, Settings2, Users } from 'lucide-react';
+import {
+    Building2,
+    CheckCircle2,
+    ClipboardCheck,
+    FileText,
+    Inbox,
+    LayoutGrid,
+    ListChecks,
+    ScrollText,
+    Send,
+    Settings2,
+    Trash2,
+    Users,
+    UsersRound,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import AppLogo from './app-logo';
 
@@ -14,7 +28,8 @@ const navByRole: Record<Role, NavGroup[]> = {
             title: 'Evaluation',
             items: [
                 { title: 'Proposals', url: '/admin/proposals', icon: FileText },
-                { title: 'Scoring', url: '/scoring', icon: ClipboardCheck },
+                { title: 'To score', url: '/scoring', icon: ClipboardCheck },
+                { title: 'Scored proposals', url: '/scoring/history', icon: CheckCircle2 },
             ],
         },
         {
@@ -29,13 +44,36 @@ const navByRole: Record<Role, NavGroup[]> = {
             title: 'System',
             items: [
                 { title: 'Audit Logs', url: '/admin/audit-logs', icon: ScrollText },
+                { title: 'Recycle Bin', url: '/admin/recycle-bin', icon: Trash2 },
                 { title: 'Settings', url: '/admin/settings', icon: Settings2 },
             ],
         },
     ],
-    scorer: [{ title: 'Evaluation', items: [{ title: 'My Proposals', url: '/scoring', icon: ClipboardCheck }] }],
+    scorer: [
+        {
+            title: 'Evaluation',
+            items: [
+                { title: 'Proposals', url: '/scoring/proposals', icon: Inbox },
+                { title: 'To score', url: '/scoring', icon: ClipboardCheck },
+                { title: 'Scored proposals', url: '/scoring/history', icon: CheckCircle2 },
+                { title: 'Recently deleted', url: '/scoring/deleted', icon: Trash2 },
+            ],
+        },
+    ],
     sender: [{ title: 'Proposals', items: [{ title: 'My Proposals', url: '/sender', icon: Send }] }],
 };
+
+/** The main scorer also manages the other scorers' work. */
+const teamReview = { title: 'Team review', url: '/scoring/team', icon: UsersRound };
+
+function navFor(role: Role, isMainScorer: boolean): NavGroup[] {
+    const groups = navByRole[role] ?? [];
+    if (role !== 'scorer' || !isMainScorer) {
+        return groups;
+    }
+
+    return groups.map((group, index) => (index === 0 ? { ...group, items: [group.items[0], teamReview, ...group.items.slice(1)] } : group));
+}
 
 export function AppSidebar() {
     const user = useUser();
@@ -55,7 +93,7 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent className="gap-1 py-3">
-                <NavMain groups={navByRole[user.role] ?? []} />
+                <NavMain groups={navFor(user.role, Boolean(user.is_main_scorer))} />
             </SidebarContent>
 
             <SidebarFooter className="border-sidebar-border border-t p-3 group-data-[collapsible=icon]:p-2">
