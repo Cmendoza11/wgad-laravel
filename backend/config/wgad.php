@@ -32,6 +32,13 @@ return [
     'mail_notifications' => (bool) env('WGAD_MAIL_NOTIFICATIONS', false),
 
     /*
+    | Shared web hosting cannot keep a queue worker running. When true, the scheduler (a cron entry calling
+    | `php artisan schedule:run` every minute) also works through the queue each minute: AI scoring and e-mails
+    | then start within about a minute. Leave false where a real worker runs (Supervisor, `composer dev`).
+    */
+    'queue_via_scheduler' => (bool) env('WGAD_QUEUE_VIA_SCHEDULER', false),
+
+    /*
     | The built React app (`npm run build` in ../frontend writes it here). When it exists, Laravel serves it for
     | every non-API path, so the app and the API share one origin in production.
     */

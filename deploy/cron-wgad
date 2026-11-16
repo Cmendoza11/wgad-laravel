@@ -1,9 +1,0 @@
-# WGAD Flow: scheduled jobs, installed as /etc/cron.d/wgad by setup-server.sh.
-SHELL=/bin/bash
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-# Laravel scheduler (housekeeping: expired password resets, old failed jobs).
-* * * * * wgad cd /var/www/wgad/backend && php artisan schedule:run >> /dev/null 2>&1
-
-# Daily backup at 2:00 AM: database and uploaded/graded files, kept 14 days in /var/backups/wgad.
-0 2 * * * root /usr/local/bin/wgad-backup >> /var/log/wgad-backup.log 2>&1

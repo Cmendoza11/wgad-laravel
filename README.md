@@ -149,6 +149,9 @@ After changing the provider, run `php artisan optimize` (production) and restart
 
 ## Deploying to production
 
+**Hostinger web hosting with automatic deploys from GitHub** (merge to `main` → tests → live): follow
+[deploy/README.md](deploy/README.md). The steps below are for a server you manage yourself.
+
 1. **Server**: PHP 8.2+ (extensions above), MySQL 8 or MariaDB 10.6+, Apache (or Nginx), HTTPS certificate,
    Node.js 20+ only on the machine that builds the web app.
 2. **API**:

@@ -1,0 +1,129 @@
+name: deploy
+
+# Push (or merge a pull request) to main -> the "tests" workflow runs -> when it passes, this builds the app and
+# installs it on Hostinger over SSH. Feature branches never deploy. "Run workflow" on the Actions tab redeploys main.
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one waits instead of cancelling a deploy halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy to Hostinger
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ vars.APP_DOMAIN }}
+
+    steps:
+      - name: Checkout the tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Check the deploy secrets
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          missing=0
+          for name in SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Repository secret $name is not set (see deploy/README.md)"; missing=1; fi
+          done
+          if [ -z "$APP_DOMAIN" ]; then echo "::error::Repository variable APP_DOMAIN is not set (see deploy/README.md)"; missing=1; fi
+          exit $missing
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: dom, fileinfo, mbstring, zip, intl, gd, pdo_mysql
+          tools: composer:v2
+          coverage: none
+
+      - name: PHP packages (production only)
+        working-directory: backend
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the web app (frontend -> backend/public/spa)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package the release
+        run: |
+          tar -czf release.tar.gz -C backend \
+            --exclude=./.env --exclude='./.env.*' --exclude=./storage --exclude=./tests --exclude=./node_modules \
+            --exclude=./.phpunit.cache --exclude=./.scribe --exclude=./.claude --exclude=./.ai \
+            --exclude='./bootstrap/cache/*.php' --exclude=./phpunit.xml .
+          ls -lh release.tar.gz
+
+      - name: Render the production .env from secrets
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          WGAD_AI_API_KEY: ${{ secrets.WGAD_AI_API_KEY }}
+          MAIL_HOST: ${{ secrets.MAIL_HOST }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM_ADDRESS: ${{ secrets.MAIL_FROM_ADDRESS }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          umask 077
+          python3 deploy/hostinger/render_env.py deploy/env.production.example > env.next
+
+      - name: SSH key
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload and install on Hostinger
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          RELEASE_ID: ${{ github.run_number }}-${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes"
+          $SSH "$SSH_USER@$SSH_HOST" 'mkdir -p ~/wgad/incoming && chmod 700 ~/wgad ~/wgad/incoming'
+          scp -i ~/.ssh/deploy_key -P "$SSH_PORT" -o BatchMode=yes \
+            release.tar.gz env.next deploy/hostinger/release.sh deploy/initial-accounts.php \
+            "$SSH_USER@$SSH_HOST:wgad/incoming/"
+          $SSH "$SSH_USER@$SSH_HOST" "bash ~/wgad/incoming/release.sh '${RELEASE_ID:0:20}' '$APP_DOMAIN'"
+
+      - name: Remove the key and the rendered settings from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key env.next release.tar.gz
