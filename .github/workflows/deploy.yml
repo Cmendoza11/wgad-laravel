@@ -129,7 +129,7 @@ jobs:
           RELEASE_ID: ${{ github.run_number }}-${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           SSH="ssh -i $HOME/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes"
-          $SSH "$SSH_USER@$SSH_HOST" 'mkdir -p ~/wgad/incoming && chmod 700 ~/wgad ~/wgad/incoming'
+          $SSH "$SSH_USER@$SSH_HOST" 'mkdir -p ~/wgad/incoming && chmod 711 ~/wgad && chmod 700 ~/wgad/incoming'
           scp -i ~/.ssh/deploy_key -P "$SSH_PORT" -o BatchMode=yes \
             release.tar.gz env.next deploy/hostinger/release.sh deploy/initial-accounts.php \
             "$SSH_USER@$SSH_HOST:wgad/incoming/"
