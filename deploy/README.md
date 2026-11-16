@@ -55,6 +55,7 @@ Repository → Settings → Secrets and variables → Actions. Or with the GitHu
 | Name | Kind | Value |
 |---|---|---|
 | `APP_DOMAIN` | **variable** | the site address, e.g. `wgadflow.hostingersite.com` (no `https://`) |
+| `SSH_HOST_FINGERPRINT` | **variable** | hPanel → SSH Access → "Host key fingerprint (ED25519)", e.g. `SHA256:…`: the deploy refuses any other server |
 | `SSH_HOST` | secret | SSH IP from hPanel |
 | `SSH_PORT` | secret | SSH port from hPanel (usually `65002`) |
 | `SSH_USER` | secret | SSH username from hPanel |

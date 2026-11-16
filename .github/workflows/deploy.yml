@@ -103,11 +103,22 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # hPanel > Advanced > SSH Access > "Host key fingerprint (ED25519)", e.g. SHA256:abc...
+          SSH_HOST_FINGERPRINT: ${{ vars.SSH_HOST_FINGERPRINT }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keyscan -p "$SSH_PORT" -t ed25519 "$SSH_HOST" > host_key 2>/dev/null
+          # Only talk to the real server: its key must match the fingerprint hPanel shows.
+          found="$(ssh-keygen -lf host_key | awk '{print $2}')"
+          if [ -n "$SSH_HOST_FINGERPRINT" ] && [ "$found" != "$SSH_HOST_FINGERPRINT" ]; then
+            echo "::error::The server's host key ($found) does not match SSH_HOST_FINGERPRINT. Not deploying."
+            exit 1
+          fi
+          [ -n "$SSH_HOST_FINGERPRINT" ] || echo "::warning::Set the SSH_HOST_FINGERPRINT variable to pin the server's host key."
+          cat host_key >> ~/.ssh/known_hosts
+          rm host_key
 
       - name: Upload and install on Hostinger
         env:
