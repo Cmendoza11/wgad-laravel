@@ -1,5 +1,18 @@
 import { api, errorMessage } from '@/lib/api';
+import { type AxiosResponse } from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+/** First loads of the same URL that overlap share one request. */
+const inFlight = new Map<string, Promise<AxiosResponse>>();
+
+function sharedGet(url: string): Promise<AxiosResponse> {
+    let request = inFlight.get(url);
+    if (!request) {
+        request = api.get(url).finally(() => inFlight.delete(url));
+        inFlight.set(url, request);
+    }
+    return request;
+}
 
 /**
  * Load JSON from the API (`url` is relative to /api). Pass null to skip.
@@ -17,7 +30,8 @@ export function useApi<T>(url: string | null) {
             if (url === null) return;
             if (!silent) setLoading(true);
             try {
-                const res = await api.get<T>(url);
+                // A silent reload follows a change, so it always asks the server again.
+                const res = (silent ? await api.get<T>(url) : await sharedGet(url)) as AxiosResponse<T>;
                 // ignore answers for a URL the component has moved away from
                 if (latest.current === url) {
                     setData(res.data);

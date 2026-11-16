@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Gad\Ai\AiScoringService;
 use App\Support\Audit;
+use App\Support\OneTimePassword;
 use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,11 @@ class SettingController extends Controller
             // Whether the server allows AI scoring at all (WGAD_AI_ENABLED plus an API key or a local model).
             'aiAvailable' => $ai->isAvailable(),
             'aiLocal' => $ai->runsLocally(),
+            'aiProvider' => $ai->providerName(),
             'activeScorers' => User::activeScorers()->count(),
+            'scorers' => User::activeScorers()->orderBy('name')->get(['id', 'name', 'email']),
+            // Two-factor codes need real e-mail; "log" and "array" only write them to the log or memory.
+            'mailDelivers' => OneTimePassword::mailDelivers(),
         ]);
     }
 

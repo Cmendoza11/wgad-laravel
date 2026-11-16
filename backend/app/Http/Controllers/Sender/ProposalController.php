@@ -2,28 +2,41 @@
 
 namespace App\Http\Controllers\Sender;
 
+use App\Enums\ProposalStage;
 use App\Enums\ProposalStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\Proposal;
+use App\Services\Gad\ProposalAutofill;
+use App\Services\Gad\ProposalGrader;
 use App\Services\Gad\ProposalReviser;
 use App\Services\Gad\ProposalSubmission;
+use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use RuntimeException;
 
 class ProposalController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ProposalGrader $grader): JsonResponse
     {
+        $leafCount = $grader->leafCount();
         $proposals = $request->user()->submittedProposals()
             ->with(['scorer:id,name', 'office:id,name,code', 'revisions.scorer:id,name'])
+            ->withCount(['scores as scored_items' => fn ($q) => $q->whereNotNull('score')])
             ->latest('submitted_at')
             ->latest('id')
-            ->get();
+            ->get()
+            ->each(function (Proposal $p) use ($leafCount) {
+                $p->setAttribute('stage', ProposalStage::of($p, (int) $p->scored_items, $leafCount)->value);
+                $p->setAttribute('rejection_text', $p->status === ProposalStatus::Rejected
+                    ? ScorerAssignment::reasonText($p->rejection_reason, $p->rejection_note)
+                    : null);
+            });
 
         $counts = $proposals->countBy(fn ($p) => $p->status->value);
 
@@ -34,11 +47,32 @@ class ProposalController extends Controller
                 'pending' => $counts->get(ProposalStatus::Pending->value, 0),
                 'now_grading' => $counts->get(ProposalStatus::NowGrading->value, 0),
                 'finished' => $counts->get(ProposalStatus::Finished->value, 0),
+                'rejected' => $counts->get(ProposalStatus::Rejected->value, 0),
             ],
             'offices' => Office::active()->get(['id', 'name', 'code']),
             'defaultOfficeId' => $request->user()->office_id,
             'maxUploadKb' => config('wgad.max_upload_kb'),
         ]);
+    }
+
+    /**
+     * Read the title, college/office and budget out of a proposal the proponent picked, to pre-fill the form.
+     * The file gets the same checks as a real submission and is not kept.
+     */
+    public function autofill(Request $request, ProposalAutofill $autofill): JsonResponse
+    {
+        $validated = $request->validate(
+            ['file' => ['required', ...ProposalSubmission::fileRules()]],
+            ['file.mimes' => ProposalSubmission::fileTypeMessage()],
+        );
+
+        try {
+            $fields = $autofill->read($validated['file']->getRealPath());
+        } catch (RuntimeException) {
+            $fields = ['title' => null, 'office_id' => null, 'budget' => null, 'sources' => []];
+        }
+
+        return response()->json($fields);
     }
 
     public function store(Request $request, ProposalSubmission $submission): JsonResponse

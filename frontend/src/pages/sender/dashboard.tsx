@@ -1,9 +1,10 @@
+import { EvaluationDownloads, GadRemark } from '@/components/gad-remark';
 import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
 import { StatCard } from '@/components/stat-card';
-import { RatingBadge, StatusBadge } from '@/components/status-badge';
+import { RatingBadge, StageBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -17,7 +18,7 @@ import { useApi } from '@/hooks/use-api';
 import { useAppInfo } from '@/hooks/use-app-info';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
-import { api, apiUrl } from '@/lib/api';
+import { api, apiUrl, validationErrors } from '@/lib/api';
 import { formatBytes, formatDate, formatPeso, formatScore, MAX_TOTAL, needsRevision } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type Office, type Proposal } from '@/types';
@@ -35,6 +36,7 @@ import {
     ListChecks,
     LoaderCircle,
     ShieldAlert,
+    Sparkles,
     Undo2,
     Upload,
 } from 'lucide-react';
@@ -43,7 +45,7 @@ import { Link } from 'react-router';
 
 interface SenderData {
     proposals: Proposal[];
-    stats: { total: number; pending: number; now_grading: number; finished: number };
+    stats: { total: number; pending: number; now_grading: number; finished: number; rejected: number };
     offices: Office[];
     defaultOfficeId: number | null;
     maxUploadKb: number;
@@ -73,9 +75,15 @@ function Dashboard({ proposals, stats, offices, defaultOfficeId, maxUploadKb, on
 
     const tiles = [
         { label: 'Total submitted', value: stats.total, icon: FileStack, tone: 'violet', hint: 'All your proposals' },
-        { label: 'Pending', value: stats.pending, icon: Clock, tone: 'amber', hint: 'Waiting for a scorer' },
-        { label: 'Now grading', value: stats.now_grading, icon: LoaderCircle, tone: 'blue', hint: 'Being evaluated' },
-        { label: 'Finished', value: stats.finished, icon: CheckCircle2, tone: 'emerald', hint: 'Results available' },
+        { label: 'Pending', value: stats.pending, icon: Clock, tone: 'amber', hint: 'Waiting for the scorer to accept' },
+        { label: 'Being scored', value: stats.now_grading, icon: LoaderCircle, tone: 'blue', hint: 'Accepted, now scoring or scored' },
+        {
+            label: 'Finished',
+            value: stats.finished,
+            icon: CheckCircle2,
+            tone: 'emerald',
+            hint: `Results available${stats.rejected ? ` · ${stats.rejected} rejected` : ''}`,
+        },
     ] as const;
 
     return (
@@ -155,7 +163,7 @@ function SubmitForm({
     onSubmitted: () => void;
 }) {
     const { success } = useFlash();
-    const { aiLocal } = useAppInfo();
+    const { aiLocal, aiProvider } = useAppInfo();
     const initialOffice = offices.some((o) => o.id === defaultOfficeId) ? String(defaultOfficeId) : '';
     const { data, setData, post, processing, errors, reset, progress } = useForm<{
         title: string;
@@ -169,6 +177,57 @@ function SubmitForm({
         file: null,
     });
     const [fileKey, setFileKey] = useState(0);
+    const [reading, setReading] = useState(false);
+    const [filled, setFilled] = useState<string[]>([]);
+    const [fileError, setFileError] = useState<string | null>(null);
+    const latestFile = useRef<File | null>(null);
+
+    /**
+     * A picked document is checked by the server right away and its title, college/office and budget are filled
+     * in. Every value stays editable; a refused file is cleared with the reason shown.
+     */
+    const pickFile = async (file: File | null) => {
+        latestFile.current = file;
+        setData('file', file);
+        setFilled([]);
+        setFileError(null);
+        if (!file) return;
+
+        setReading(true);
+        try {
+            const body = new FormData();
+            body.append('file', file);
+            const res = await api.post<{ title: string | null; office_id: number | null; budget: number | null }>('/sender/proposals/autofill', body);
+            if (latestFile.current !== file) return;
+
+            const done: string[] = [];
+            if (res.data.title) {
+                setData('title', res.data.title);
+                done.push('title');
+            }
+            if (res.data.office_id && offices.some((o) => o.id === res.data.office_id)) {
+                setData('office_id', String(res.data.office_id));
+                done.push('college / office');
+            }
+            if (res.data.budget) {
+                setData('budget', String(res.data.budget));
+                done.push('budget');
+            }
+            setFilled(done);
+        } catch (e) {
+            if (latestFile.current !== file) return;
+            const problems = validationErrors(e);
+            if (problems?.file) {
+                // The server refused the document: do not keep it selected.
+                setFileError(problems.file);
+                latestFile.current = null;
+                setData('file', null);
+                setFileKey((k) => k + 1);
+            }
+        } finally {
+            if (latestFile.current === file || latestFile.current === null) setReading(false);
+        }
+    };
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -178,6 +237,7 @@ function SubmitForm({
                 success(res.data.message);
                 reset('title', 'budget', 'file');
                 setFileKey((k) => k + 1);
+                setFilled([]);
                 onSubmitted();
             },
         });
@@ -189,10 +249,32 @@ function SubmitForm({
                 <CardTitle className="flex items-center gap-2">
                     <FileUp className="size-5" /> Submit a proposal
                 </CardTitle>
-                <CardDescription>Word document (.docx), up to {Math.round(maxUploadKb / 1024)} MB.</CardDescription>
+                <CardDescription>
+                    Pick your Word document (.docx, up to {Math.round(maxUploadKb / 1024)} MB): the title, college/office and budget are filled in
+                    from it for you.
+                </CardDescription>
             </CardHeader>
             <CardContent>
                 <form onSubmit={submit} className="grid gap-5">
+                    <div className="grid gap-2">
+                        <Label htmlFor="file">Proposal document</Label>
+                        <DocxDropzone id="file" key={fileKey} file={data.file} onFile={pickFile} />
+                        {reading && (
+                            <p className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
+                                <LoaderCircle className="size-3.5 animate-spin" /> Checking the document and reading its details…
+                            </p>
+                        )}
+                        {!reading && data.file && (
+                            <p className="flex items-start gap-2 text-xs text-emerald-700 dark:text-emerald-400" role="status">
+                                <Sparkles className="mt-0.5 size-3.5 shrink-0" />
+                                {filled.length > 0
+                                    ? `Filled in from your document: ${filled.join(', ')}. Check the values before submitting.`
+                                    : 'The document passed the security check. Fill in the details below.'}
+                            </p>
+                        )}
+                        <InputError message={fileError ?? errors.file} />
+                    </div>
+
                     <div className="grid gap-2">
                         <Label htmlFor="title">Proposal title</Label>
                         <Input
@@ -240,19 +322,13 @@ function SubmitForm({
                         </div>
                     </div>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="file">Proposal document</Label>
-                        <DocxDropzone id="file" key={fileKey} file={data.file} onFile={(file) => setData('file', file)} />
-                        <InputError message={errors.file} />
-                    </div>
-
                     <p className="text-muted-foreground flex gap-2 rounded-md border px-3 py-2 text-xs">
                         <ShieldAlert className="size-4 shrink-0" aria-hidden />
                         <span>
                             Data privacy notice:{' '}
                             {aiLocal
                                 ? "the text of your proposal is read by an AI model running on the university's own server (it is not sent to an outside AI company) to suggest scores,"
-                                : 'the text of your proposal is sent to an external AI service (Anthropic Claude) to suggest scores,'}{' '}
+                                : `the text of your proposal is sent to an external AI service (${aiProvider}) to suggest scores,`}{' '}
                             which a GAD scorer then reviews. Remove personal or confidential information that does not need to be evaluated (RA 10173,
                             Data Privacy Act of 2012).
                         </span>
@@ -265,7 +341,7 @@ function SubmitForm({
                     )}
 
                     <InputError message={errors.form} />
-                    <Button type="submit" disabled={processing || !data.file}>
+                    <Button type="submit" disabled={processing || reading || !data.file}>
                         {processing && <LoaderCircle className="size-4 animate-spin" />}
                         Submit proposal
                     </Button>
@@ -353,7 +429,7 @@ function ProposalItem({
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <StatusBadge status={p.status} />
+                    {p.stage ? <StageBadge stage={p.stage} /> : <StatusBadge status={p.status} />}
                     {p.status === 'pending' && (
                         <Button variant="ghost" size="sm" disabled={busy} onClick={onWithdraw} title="Withdraw this proposal">
                             <Undo2 className="size-4" /> Withdraw
@@ -361,6 +437,19 @@ function ProposalItem({
                     )}
                 </div>
             </div>
+
+            {p.status === 'rejected' && (
+                <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
+                    <p className="text-sm font-medium">The GAD scorer did not accept this proposal for scoring.</p>
+                    {p.rejection_text && <p className="mt-1 text-sm whitespace-pre-line">{p.rejection_text}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                        {p.rejected_at && <span className="text-xs opacity-80">Returned {formatDate(p.rejected_at)}</span>}
+                        <Button size="sm" className="ml-auto" onClick={onRevise}>
+                            <FilePen className="size-4" /> Submit revision
+                        </Button>
+                    </div>
+                </div>
+            )}
 
             {p.status === 'finished' && (
                 <div className="bg-muted/50 mt-3 rounded-lg p-3">
@@ -376,18 +465,13 @@ function ProposalItem({
                                     <ListChecks className="size-4" /> Results
                                 </Link>
                             </Button>
-                            {p.has_graded_excel && (
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={apiUrl(`/proposals/${p.id}/graded`)}>
-                                        <Download className="size-4" /> Graded checklist
-                                    </a>
-                                </Button>
-                            )}
+                            <EvaluationDownloads baseUrl={`/proposals/${p.id}`} hasScoreForm={false} hasReviewedDocument={p.has_reviewed_document} />
                             <Button variant={needsRevision(p.rating) ? 'default' : 'outline'} size="sm" onClick={onRevise}>
                                 <FilePen className="size-4" /> Submit revision
                             </Button>
                         </div>
                     </div>
+                    {p.gad_remark && <GadRemark className="bg-background dark:bg-background mt-3" remark={p.gad_remark} />}
                     {p.gad_attribution_percent !== null && (
                         <p className="text-muted-foreground mt-2 text-xs">
                             GAD budget attribution: <span className="text-foreground font-medium">{p.gad_attribution_percent}%</span>
@@ -445,12 +529,12 @@ function RevisionHistory({ proposal }: { proposal: Proposal }) {
                                     >
                                         <FileText className="size-3.5" /> Document
                                     </a>
-                                    {r.has_graded_excel && (
+                                    {r.has_reviewed_document && (
                                         <a
-                                            href={apiUrl(`/proposals/${proposal.id}/revisions/${r.id}/graded`)}
+                                            href={apiUrl(`/proposals/${proposal.id}/revisions/${r.id}/reviewed`)}
                                             className="inline-flex items-center gap-1 hover:underline"
                                         >
-                                            <Download className="size-3.5" /> Graded checklist
+                                            <Download className="size-3.5" /> Proposal with GAD comment
                                         </a>
                                     )}
                                 </span>

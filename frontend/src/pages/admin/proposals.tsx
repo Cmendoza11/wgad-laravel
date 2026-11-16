@@ -182,7 +182,14 @@ export default function AdminProposals() {
                                                             )}
                                                             {p.has_graded_excel && (
                                                                 <DropdownMenuItem asChild>
-                                                                    <a href={apiUrl(`/proposals/${p.id}/graded`)}>Download graded checklist</a>
+                                                                    <a href={apiUrl(`/proposals/${p.id}/graded`)}>Download GAD Score Form</a>
+                                                                </DropdownMenuItem>
+                                                            )}
+                                                            {p.has_reviewed_document && (
+                                                                <DropdownMenuItem asChild>
+                                                                    <a href={apiUrl(`/proposals/${p.id}/reviewed`)}>
+                                                                        Download proposal with GAD comment
+                                                                    </a>
                                                                 </DropdownMenuItem>
                                                             )}
                                                             {p.status === 'finished' && (

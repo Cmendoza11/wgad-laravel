@@ -4,6 +4,8 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\OneTimePassword;
+use App\Support\Settings;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,6 +16,9 @@ use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
+    /** Failed attempts older than this no longer count towards the lock. */
+    private const FAILED_ATTEMPTS_WINDOW_SECONDS = 15 * 60;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -36,16 +41,6 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Sign the user in to the session (the React app).
-     *
-     * @throws ValidationException
-     */
-    public function authenticate(): void
-    {
-        Auth::guard('web')->login($this->validateCredentials(), $this->boolean('remember'));
-    }
-
-    /**
      * The throttled credential check shared by the session login and the API token login (Api\LoginUserRequest):
      * returns the account once the e-mail and password match and an administrator has approved it.
      *
@@ -57,11 +52,20 @@ class LoginRequest extends FormRequest
 
         $guard = Auth::guard('web');
         if (! $guard->validate($this->only('email', 'password'))) {
-            RateLimiter::hit($this->throttleKey(), 15 * 60);
             Audit::log('login_failed', 'Failed login for '.$this->string('email'));
 
+            if (! self::lockoutEnabled()) {
+                throw ValidationException::withMessages(['email' => 'Invalid email or password.']);
+            }
+
+            RateLimiter::hit($this->throttleKey(), self::FAILED_ATTEMPTS_WINDOW_SECONDS);
+            $attemptsLeft = RateLimiter::remaining($this->throttleKey(), self::maxFailedAttempts());
+            if ($attemptsLeft === 0) {
+                $this->lockOut();
+            }
+
             throw ValidationException::withMessages([
-                'email' => __('auth.failed'),
+                'email' => 'Invalid email or password. '.trans_choice(':count attempt left.|:count attempts left.', $attemptsLeft),
             ]);
         }
 
@@ -73,33 +77,105 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if (OneTimePassword::expired($user)) {
+            throw ValidationException::withMessages([
+                'email' => 'Your one-time password has expired. Ask the administrator to send a new one.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
 
         return $user;
     }
 
     /**
-     * Ensure the login request is not rate limited.
+     * Refuse the attempt while this account is locked on this address, without checking the password.
      *
      * @throws ValidationException
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
-            return;
+        // Turning the lockout off in Admin → Settings releases accounts that are locked right now.
+        if (self::lockoutEnabled() && RateLimiter::tooManyAttempts($this->lockoutKey(), 1)) {
+            $this->refuseWhileLocked();
         }
+    }
 
+    /**
+     * Seconds until this account can try again from this address (0 when it is not locked).
+     */
+    public function lockoutSeconds(): int
+    {
+        return RateLimiter::tooManyAttempts($this->lockoutKey(), 1) ? RateLimiter::availableIn($this->lockoutKey()) : 0;
+    }
+
+    /**
+     * The last allowed attempt failed: lock for the full lockout duration from now, and start counting afresh
+     * once the lock ends.
+     *
+     * @throws ValidationException
+     */
+    private function lockOut(): never
+    {
+        RateLimiter::hit($this->lockoutKey(), self::lockoutDurationSeconds());
+        RateLimiter::clear($this->throttleKey());
+
+        $this->refuseWhileLocked();
+    }
+
+    /**
+     * 429 with the wait time in the message, a Retry-After header and retry_after (seconds) for the sign-in form.
+     *
+     * @throws ValidationException
+     */
+    private function refuseWhileLocked(): never
+    {
         event(new Lockout($this));
         Audit::log('login_locked_out', 'Too many failed logins for '.$this->string('email'));
 
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+        $seconds = $this->lockoutSeconds();
+        $message = __('auth.throttle', ['seconds' => $seconds, 'minutes' => ceil($seconds / 60)]);
 
-        throw ValidationException::withMessages([
-            'email' => __('auth.throttle', [
-                'seconds' => $seconds,
-                'minutes' => ceil($seconds / 60),
-            ]),
-        ]);
+        $exception = ValidationException::withMessages(['email' => $message])->status(429);
+        $exception->response = response()->json(
+            ['message' => $message, 'errors' => ['email' => [$message]], 'retry_after' => $seconds],
+            429,
+            ['Retry-After' => $seconds],
+        );
+
+        throw $exception;
+    }
+
+    /**
+     * Separate from the failed-attempt counter so the lock always lasts the full duration from the last failure.
+     */
+    private function lockoutKey(): string
+    {
+        return 'login-lockout:'.$this->throttleKey();
+    }
+
+    /**
+     * Admin → Settings: whether wrong passwords lock sign-in at all.
+     */
+    private static function lockoutEnabled(): bool
+    {
+        return (bool) Settings::get('login_lockout_enabled');
+    }
+
+    /**
+     * Admin → Settings: wrong passwords allowed for one account from one address before sign-in is locked.
+     */
+    private static function maxFailedAttempts(): int
+    {
+        return (int) Settings::get('login_max_attempts');
+    }
+
+    /**
+     * Admin → Settings: how long sign-in stays locked after the last allowed attempt fails.
+     */
+    private static function lockoutDurationSeconds(): int
+    {
+        return (int) Settings::get('login_lockout_minutes') * 60;
     }
 
     /**

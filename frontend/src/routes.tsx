@@ -9,15 +9,22 @@ const AdminDashboard = lazy(() => import('@/pages/admin/dashboard'));
 const AdminOffices = lazy(() => import('@/pages/admin/offices'));
 const AdminProposals = lazy(() => import('@/pages/admin/proposals'));
 const AdminQuestions = lazy(() => import('@/pages/admin/questions'));
+const AdminRecycleBin = lazy(() => import('@/pages/admin/recycle-bin'));
 const AdminReport = lazy(() => import('@/pages/admin/report'));
 const AdminSettings = lazy(() => import('@/pages/admin/settings'));
 const AdminUsers = lazy(() => import('@/pages/admin/users'));
 const ForgotPassword = lazy(() => import('@/pages/auth/forgot-password'));
 const Login = lazy(() => import('@/pages/auth/login'));
 const Register = lazy(() => import('@/pages/auth/register'));
+const RegisterGoogle = lazy(() => import('@/pages/auth/register-google'));
 const ResetPassword = lazy(() => import('@/pages/auth/reset-password'));
+const SetPassword = lazy(() => import('@/pages/auth/set-password'));
 const NotFound = lazy(() => import('@/pages/not-found'));
 const ScoringIndex = lazy(() => import('@/pages/scoring/index'));
+const ScoringHistory = lazy(() => import('@/pages/scoring/history'));
+const RecentlyDeleted = lazy(() => import('@/pages/scoring/deleted'));
+const ScorerProposals = lazy(() => import('@/pages/scoring/proposals'));
+const TeamReview = lazy(() => import('@/pages/scoring/team'));
 const EvaluationResults = lazy(() => import('@/pages/scoring/results'));
 const ScoreProposal = lazy(() => import('@/pages/scoring/show'));
 const SenderDashboard = lazy(() => import('@/pages/sender/dashboard'));
@@ -53,6 +60,14 @@ export function AppRoutes() {
                     }
                 />
                 <Route
+                    path="/register/google"
+                    element={
+                        <GuestOnly>
+                            <RegisterGoogle />
+                        </GuestOnly>
+                    }
+                />
+                <Route
                     path="/forgot-password"
                     element={
                         <GuestOnly>
@@ -66,6 +81,14 @@ export function AppRoutes() {
                         <GuestOnly>
                             <ResetPassword />
                         </GuestOnly>
+                    }
+                />
+                <Route
+                    path="/set-password"
+                    element={
+                        <RequireAuth passwordSetup>
+                            <SetPassword />
+                        </RequireAuth>
                     }
                 />
 
@@ -83,6 +106,38 @@ export function AppRoutes() {
                     element={
                         <RequireAuth roles={['scorer', 'admin']}>
                             <ScoringIndex />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/scoring/history"
+                    element={
+                        <RequireAuth roles={['scorer', 'admin']}>
+                            <ScoringHistory />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/scoring/proposals"
+                    element={
+                        <RequireAuth roles={['scorer', 'admin']}>
+                            <ScorerProposals />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/scoring/team"
+                    element={
+                        <RequireAuth roles={['scorer', 'admin']}>
+                            <TeamReview />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/scoring/deleted"
+                    element={
+                        <RequireAuth roles={['scorer', 'admin']}>
+                            <RecentlyDeleted />
                         </RequireAuth>
                     }
                 />
@@ -156,6 +211,14 @@ export function AppRoutes() {
                     element={
                         <RequireAuth roles={['admin']}>
                             <AdminAuditLogs />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/admin/recycle-bin"
+                    element={
+                        <RequireAuth roles={['admin']}>
+                            <AdminRecycleBin />
                         </RequireAuth>
                     }
                 />

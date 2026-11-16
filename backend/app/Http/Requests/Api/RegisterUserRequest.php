@@ -11,8 +11,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 /**
  * Account registration, shared by the React form (POST /api/register) and the REST API (POST /api/v1/auth/register).
@@ -35,7 +35,6 @@ class RegisterUserRequest extends FormRequest
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)],
             'role' => ['required', Rule::in(array_map(fn (Role $r) => $r->value, Role::registrable()))],
             'office_id' => ['nullable', 'required_if:role,'.Role::Sender->value, Rule::exists('offices', 'id')->where('is_active', true)],
-            'password' => ['required', 'confirmed', Password::defaults()],
             'privacy_consent' => ['accepted'],
         ];
     }
@@ -55,7 +54,10 @@ class RegisterUserRequest extends FormRequest
     /**
      * Create the (inactive) account and tell the administrators it is waiting for approval.
      */
-    public function register(): User
+    /**
+     * @param  array<string, mixed>  $attributes  extra columns (Sign in with Google: google_id, no one-time password)
+     */
+    public function register(array $attributes = []): User
     {
         $user = (new User)->forceFill([
             'name' => $this->name,
@@ -63,9 +65,12 @@ class RegisterUserRequest extends FormRequest
             'role' => $this->role,
             'office_id' => $this->input('office_id'),
             'is_active' => false,
-            // Hash::make() uses bcrypt, which salts every password: equal passwords never give equal hashes.
-            'password' => Hash::make($this->password),
+            // No password is chosen on the form: approval e-mails a one-time password (OneTimePassword), and the
+            // first sign-in sets the user's own. Until then the account has a random password nobody knows.
+            'password' => Hash::make(Str::random(64)),
+            'must_change_password' => true,
             'privacy_consented_at' => now(),
+            ...$attributes,
         ]);
         $user->save();
 

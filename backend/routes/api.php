@@ -3,13 +3,19 @@
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AppInfoController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\FirstPasswordController;
+use App\Http\Controllers\Auth\GoogleSignInController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\ProposalFileController;
+use App\Http\Controllers\Scorer\DeletedProposalController;
+use App\Http\Controllers\Scorer\ProposalInboxController;
+use App\Http\Controllers\Scorer\ScoredProposalController;
 use App\Http\Controllers\Scorer\ScoringController;
+use App\Http\Controllers\Scorer\TeamReviewController;
 use App\Http\Controllers\Sender\ProposalController as SenderProposalController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -24,42 +30,70 @@ use Illuminate\Support\Facades\Route;
 Route::get('app-info', AppInfoController::class)->name('app-info');
 Route::get('offices', [OfficeController::class, 'index'])->name('offices.index');
 Route::post('login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:login')->name('login');
+Route::middleware('throttle:two-factor')->group(function () {
+    Route::post('login/two-factor', [AuthenticatedSessionController::class, 'verifyTwoFactor'])->name('login.two-factor');
+    Route::post('login/two-factor/resend', [AuthenticatedSessionController::class, 'resendTwoFactor'])->name('login.two-factor.resend');
+});
 Route::get('register', [RegisteredUserController::class, 'create'])->name('register.options');
+Route::get('register/google', [GoogleSignInController::class, 'profile'])->name('register.google.show');
 
 Route::middleware('throttle:auth-forms')->group(function () {
     Route::post('register', [RegisteredUserController::class, 'store'])->name('register');
+    Route::post('register/google', [GoogleSignInController::class, 'register'])->name('register.google');
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])->name('password.email');
     Route::post('reset-password', [NewPasswordController::class, 'store'])->name('password.store');
 });
 
+// Signed in, but possibly still on the one-time password: only these work until the user chooses their own.
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('user', [AuthenticatedSessionController::class, 'show'])->name('user');
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::put('password/first', [FirstPasswordController::class, 'update'])->middleware('throttle:password-change')->name('password.first');
+});
+
+Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function () {
 
     // Self-service account deletion is intentionally not offered: proposals and the audit trail belong to the account.
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::put('settings/password', [PasswordController::class, 'update'])->name('password.update');
+    Route::put('settings/password', [PasswordController::class, 'update'])->middleware('throttle:password-change')->name('password.update');
 
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
-    Route::get('proposals/{proposal}/file', [ProposalFileController::class, 'original'])->name('proposals.file');
-    Route::get('proposals/{proposal}/graded', [ProposalFileController::class, 'graded'])->name('proposals.graded');
-    Route::get('proposals/{proposal}/results', [ScoringController::class, 'results'])->name('proposals.results');
-    Route::scopeBindings()->group(function () {
-        Route::get('proposals/{proposal}/revisions/{revision}/file', [ProposalFileController::class, 'revisionFile'])->name('proposals.revisions.file');
-        Route::get('proposals/{proposal}/revisions/{revision}/graded', [ProposalFileController::class, 'revisionGraded'])->name('proposals.revisions.graded');
+    Route::middleware('throttle:downloads')->group(function () {
+        Route::get('proposals/{proposal}/file', [ProposalFileController::class, 'original'])->name('proposals.file');
+        Route::get('proposals/{proposal}/graded', [ProposalFileController::class, 'graded'])->name('proposals.graded');
+        Route::get('proposals/{proposal}/score-form', [ProposalFileController::class, 'scoreForm'])->name('proposals.score-form');
+        Route::get('proposals/{proposal}/reviewed', [ProposalFileController::class, 'reviewed'])->name('proposals.reviewed');
+        Route::scopeBindings()->group(function () {
+            Route::get('proposals/{proposal}/revisions/{revision}/file', [ProposalFileController::class, 'revisionFile'])->name('proposals.revisions.file');
+            Route::get('proposals/{proposal}/revisions/{revision}/graded', [ProposalFileController::class, 'revisionGraded'])->name('proposals.revisions.graded');
+            Route::get('proposals/{proposal}/revisions/{revision}/reviewed', [ProposalFileController::class, 'revisionReviewed'])->name('proposals.revisions.reviewed');
+        });
     });
+    Route::get('proposals/{proposal}/results', [ScoringController::class, 'results'])->name('proposals.results');
 
     Route::middleware('role:sender')->prefix('sender')->name('sender.')->group(function () {
         Route::get('proposals', [SenderProposalController::class, 'index'])->name('proposals.index');
         Route::post('proposals', [SenderProposalController::class, 'store'])->middleware('throttle:uploads')->name('proposals.store');
+        Route::post('proposals/autofill', [SenderProposalController::class, 'autofill'])->middleware('throttle:uploads')->name('proposals.autofill');
         Route::post('proposals/{proposal}/revisions', [SenderProposalController::class, 'revise'])->middleware('throttle:uploads')->name('proposals.revise');
         Route::delete('proposals/{proposal}', [SenderProposalController::class, 'destroy'])->name('proposals.destroy');
     });
 
     Route::middleware('role:scorer,admin')->prefix('scoring')->name('scoring.')->group(function () {
         Route::get('/', [ScoringController::class, 'index'])->name('index');
+        // Before {proposal}, so "deleted" is not read as a proposal id.
+        Route::get('proposals', [ProposalInboxController::class, 'index'])->name('proposals.index');
+        Route::get('proposals/board', [ProposalInboxController::class, 'board'])->name('proposals.board');
+        Route::post('proposals/transfer', [ProposalInboxController::class, 'transfer'])->name('proposals.transfer');
+        Route::post('proposals/{proposal}/accept', [ProposalInboxController::class, 'accept'])->name('proposals.accept');
+        Route::post('proposals/{proposal}/reject', [ProposalInboxController::class, 'reject'])->name('proposals.reject');
+        Route::get('history', [ScoredProposalController::class, 'index'])->name('history');
+        Route::get('team', [TeamReviewController::class, 'index'])->name('team');
+        Route::get('deleted', [DeletedProposalController::class, 'index'])->name('deleted.index');
+        Route::post('deleted/{proposal}/restore', [DeletedProposalController::class, 'restore'])->withTrashed()->name('deleted.restore');
+        Route::delete('{proposal}', [DeletedProposalController::class, 'destroy'])->name('destroy');
         Route::get('{proposal}', [ScoringController::class, 'show'])->name('show');
         Route::get('{proposal}/status', [ScoringController::class, 'status'])->name('status');
         Route::put('{proposal}/scores/{question}', [ScoringController::class, 'saveScore'])->name('scores.save');
@@ -68,16 +102,21 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('{proposal}/ai/accept-all', [ScoringController::class, 'acceptAllAi'])->name('ai.accept-all');
         Route::post('{proposal}/ai/accept/{question}', [ScoringController::class, 'acceptAi'])->name('ai.accept');
         Route::post('{proposal}/finalize', [ScoringController::class, 'finalize'])->name('finalize');
+        Route::post('{proposal}/submit-to-main', [ScoringController::class, 'submitToMain'])->name('submit-to-main');
     });
 
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard', Admin\DashboardController::class)->name('dashboard');
 
         Route::get('users', [Admin\UserController::class, 'index'])->name('users.index');
+        Route::post('users', [Admin\UserController::class, 'store'])->name('users.store');
         Route::patch('users/{user}', [Admin\UserController::class, 'update'])->name('users.update');
+        Route::delete('users/{user}', [Admin\UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('users/{user}/restore', [Admin\UserController::class, 'restore'])->withTrashed()->name('users.restore');
+        Route::post('users/{user}/one-time-password', [Admin\UserController::class, 'sendOneTimePassword'])->middleware('throttle:exports')->name('users.one-time-password');
 
         Route::get('proposals', [Admin\ProposalController::class, 'index'])->name('proposals.index');
-        Route::get('proposals/export', [Admin\ProposalController::class, 'export'])->name('proposals.export');
+        Route::get('proposals/export', [Admin\ProposalController::class, 'export'])->middleware('throttle:exports')->name('proposals.export');
         Route::patch('proposals/{proposal}/assign', [Admin\ProposalController::class, 'assign'])->name('proposals.assign');
         Route::patch('proposals/{proposal}/status', [Admin\ProposalController::class, 'updateStatus'])->name('proposals.status');
         Route::delete('proposals/{proposal}', [Admin\ProposalController::class, 'destroy'])->name('proposals.destroy');
@@ -95,6 +134,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
 
         Route::get('audit-logs', [Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
-        Route::get('report', [Admin\AuditLogController::class, 'report'])->name('report');
+
+        Route::get('recycle-bin', [Admin\RecycleBinController::class, 'index'])->name('recycle-bin.index');
+        Route::post('recycle-bin/{record}/restore', [Admin\RecycleBinController::class, 'restore'])->name('recycle-bin.restore');
+        Route::get('report', [Admin\AuditLogController::class, 'report'])->middleware('throttle:exports')->name('report');
     });
 });

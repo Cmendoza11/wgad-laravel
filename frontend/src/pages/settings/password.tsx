@@ -1,16 +1,17 @@
 import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import PasswordHint from '@/components/password-hint';
+import { PasswordInput } from '@/components/password-input';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { meetsPasswordRules } from '@/lib/password-rules';
 import { type BreadcrumbItem } from '@/types';
 import { Transition } from '@headlessui/react';
 import { FormEventHandler, useRef } from 'react';
 
 import HeadingSmall from '@/components/heading-small';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -61,12 +62,11 @@ export default function Password() {
                         <div className="grid gap-2">
                             <Label htmlFor="current_password">Current password</Label>
 
-                            <Input
+                            <PasswordInput
                                 id="current_password"
                                 ref={currentPasswordInput}
                                 value={data.current_password}
                                 onChange={(e) => setData('current_password', e.target.value)}
-                                type="password"
                                 className="mt-1 block w-full"
                                 autoComplete="current-password"
                                 placeholder="Current password"
@@ -78,29 +78,28 @@ export default function Password() {
                         <div className="grid gap-2">
                             <Label htmlFor="password">New password</Label>
 
-                            <Input
+                            <PasswordInput
                                 id="password"
+                                aria-describedby="password-rules"
                                 ref={passwordInput}
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
-                                type="password"
                                 className="mt-1 block w-full"
                                 autoComplete="new-password"
                                 placeholder="New password"
                             />
 
-                            <PasswordHint />
+                            <PasswordHint id="password-rules" password={data.password} confirmation={data.password_confirmation} />
                             <InputError message={errors.password} />
                         </div>
 
                         <div className="grid gap-2">
                             <Label htmlFor="password_confirmation">Confirm password</Label>
 
-                            <Input
+                            <PasswordInput
                                 id="password_confirmation"
                                 value={data.password_confirmation}
                                 onChange={(e) => setData('password_confirmation', e.target.value)}
-                                type="password"
                                 className="mt-1 block w-full"
                                 autoComplete="new-password"
                                 placeholder="Confirm password"
@@ -112,7 +111,9 @@ export default function Password() {
                         <InputError message={errors.form} />
 
                         <div className="flex items-center gap-4">
-                            <Button disabled={processing}>Save password</Button>
+                            <Button disabled={processing || !meetsPasswordRules(data.password) || data.password !== data.password_confirmation}>
+                                Save password
+                            </Button>
 
                             <Transition
                                 show={recentlySuccessful}

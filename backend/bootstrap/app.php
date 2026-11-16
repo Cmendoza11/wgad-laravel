@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ApiExceptionHandler;
+use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeaders;
@@ -9,6 +10,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -39,6 +41,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'active' => EnsureUserIsActive::class,
+            'password.set' => EnsurePasswordIsSet::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
@@ -50,6 +53,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (HttpException $e, Request $request) {
             if ($e->getStatusCode() === 403) {
                 Audit::log('access_denied', $request->method().' '.$request->path());
+            }
+
+            // Record hitting a rate limit (brute force, flooding), but only once per address and path per minute:
+            // during a flood, one row per blocked request would turn the audit log itself into the target.
+            if ($e->getStatusCode() === 429) {
+                $target = $request->method().' '.$request->path();
+                if (Cache::add('audit:rate-limited:'.sha1($request->ip().'|'.$target), true, 60)) {
+                    Audit::log('rate_limited', $target);
+                }
             }
         });
 

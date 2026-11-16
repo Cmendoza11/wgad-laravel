@@ -1,4 +1,5 @@
 import AppLogoIcon from '@/components/app-logo-icon';
+import ThemeToggle from '@/components/theme-toggle';
 import { useAppInfo } from '@/hooks/use-app-info';
 import { BrainCircuit, ClipboardCheck, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router';
@@ -72,7 +73,8 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
             </aside>
 
             {/* Form */}
-            <main className="flex flex-col items-center justify-center px-4 py-10 sm:px-8">
+            <main className="relative flex flex-col items-center justify-center px-4 py-10 sm:px-8">
+                <ThemeToggle className="absolute top-4 right-4 sm:top-6 sm:right-6" />
                 <div className="w-full max-w-sm">
                     <div className="mb-8 flex flex-col gap-6">
                         <Link to="/" className="flex items-center gap-3 lg:hidden">

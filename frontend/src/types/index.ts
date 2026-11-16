@@ -44,6 +44,10 @@ export interface AppInfo {
     office: string;
     /** The AI runs on the university's own machine (Ollama), so proposals are not sent to an outside company. */
     aiLocal: boolean;
+    /** Who runs the AI model, e.g. "Google Gemini", for the data privacy notice. */
+    aiProvider: string;
+    /** The server has a Google OAuth client, so "Continue with Google" is offered. */
+    googleLogin: boolean;
 }
 
 export interface User {
@@ -54,6 +58,10 @@ export interface User {
     office_id: number | null;
     office?: Office | null;
     is_active: boolean;
+    /** Still on the e-mailed one-time password: must choose their own before anything else. */
+    must_change_password?: boolean;
+    /** The main scorer chosen in Admin → Settings: shares proposals out and reviews what helpers scored. */
+    is_main_scorer?: boolean;
     last_login_at: string | null;
     avatar?: string;
     email_verified_at: string | null;
@@ -62,7 +70,10 @@ export interface User {
     [key: string]: unknown; // This allows for additional properties...
 }
 
-export type ProposalStatus = 'pending' | 'now_grading' | 'finished';
+export type ProposalStatus = 'pending' | 'now_grading' | 'finished' | 'rejected';
+
+/** Where a proposal is in the review: finer than its status (see App\\Enums\\ProposalStage). */
+export type ProposalStage = 'pending' | 'accepted' | 'now_scoring' | 'scored' | 'finished' | 'rejected';
 
 export type GadRating = 'invisible' | 'conditional_pass' | 'gender_sensitive' | 'gender_responsive';
 
@@ -96,13 +107,31 @@ export interface Proposal {
     gad_budget: number | null;
     scoring_notes: string | null;
     has_graded_excel: boolean;
+    /** The proposal with the GAD evaluator's comment written in is available (returned evaluations). */
+    has_reviewed_document: boolean;
+    /** e.g. "Proposed project is gender-sensitive with 13.5 GAD Score (Project passes the GAD test)." */
+    gad_remark: string | null;
     submitted_at: string | null;
     assigned_at: string | null;
     returned_at: string | null;
     created_at: string;
+    updated_at?: string;
     sender?: UserSummary;
     scorer?: UserSummary | null;
     scored_items?: number;
+    /** Present in the scorer's Proposals list and the proponent's list. */
+    stage?: ProposalStage;
+    /** Why the scorer rejected it (ready-made reason plus note), when rejected. */
+    rejection_text?: string | null;
+    rejected_at?: string | null;
+    accepted_at?: string | null;
+    /** The main scorer passed it to the scorer now holding it (main scorer's list). */
+    with_helper?: boolean;
+    /** The current user may pass it to another scorer. */
+    can_transfer?: boolean;
+    /** The scorer who helped score it for the main scorer, and when they submitted it back. */
+    helper?: UserSummary | null;
+    helper_submitted_at?: string | null;
     revisions?: ProposalRevision[];
     latest_revision?: ProposalRevision | null;
 }
@@ -119,9 +148,16 @@ export interface ProposalRevision {
     gad_attribution_percent: number | null;
     scoring_notes: string | null;
     has_graded_excel: boolean;
+    /** The proposal with the GAD evaluator's comment written in is available (returned evaluations). */
+    has_reviewed_document: boolean;
+    /** e.g. "Proposed project is gender-sensitive with 13.5 GAD Score (Project passes the GAD test)." */
+    gad_remark: string | null;
     submitted_at: string | null;
     returned_at: string | null;
     scorer?: UserSummary | null;
+    proposal_id: number;
+    /** The proposal this evaluation belongs to (in the scorer's history). */
+    proposal?: Proposal;
 }
 
 export interface Question {

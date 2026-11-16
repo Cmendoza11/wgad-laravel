@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Scorer;
 
 use App\Enums\ProposalStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Office;
 use App\Models\Proposal;
 use App\Models\Question;
 use App\Services\Gad\Ai\AiScoringService;
+use App\Services\Gad\ProposalDistribution;
 use App\Services\Gad\ProposalGrader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,24 +23,46 @@ class ScoringController extends Controller
     ) {}
 
     /**
-     * Scorer inbox: proposals assigned to the current scorer (admins see everything in grading).
+     * "To score": the proposals in grading assigned to the current scorer (admins see all of them), a page at a time.
+     * Filters: search (title or proponent), office_id, progress (not_started, in_progress, ready) and sort.
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        $filters = array_filter($request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'office_id' => ['nullable', 'integer'],
+            'progress' => ['nullable', Rule::in(['not_started', 'in_progress', 'ready'])],
+            'sort' => ['nullable', Rule::in(['newest', 'oldest', 'title'])],
+        ]), fn ($value) => $value !== null && $value !== '');
+
+        $leafCount = $this->grader->leafCount();
+        $scored = fn ($q) => $q->whereNotNull('score');
 
         $proposals = Proposal::query()
             ->with(['sender:id,name,email', 'scorer:id,name', 'office:id,name,code'])
-            ->withCount(['scores as scored_items' => fn ($q) => $q->whereNotNull('score')])
+            ->withCount(['scores as scored_items' => $scored])
             ->when(! $user->isAdmin(), fn ($q) => $q->where('assigned_scorer_id', $user->id))
-            ->whereIn('status', [ProposalStatus::NowGrading, ProposalStatus::Finished])
-            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [ProposalStatus::NowGrading->value])
-            ->latest('assigned_at')
-            ->get();
+            ->where('status', ProposalStatus::NowGrading)
+            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q
+                ->where('title', 'like', "%{$search}%")
+                ->orWhereHas('sender', fn ($q) => $q->where('name', 'like', "%{$search}%"))))
+            ->when($filters['office_id'] ?? null, fn ($q, $office) => $q->where('office_id', $office))
+            ->when(($filters['progress'] ?? null) === 'not_started', fn ($q) => $q->whereDoesntHave('scores', $scored))
+            ->when(($filters['progress'] ?? null) === 'in_progress', fn ($q) => $q->whereHas('scores', $scored)->whereHas('scores', $scored, '<', $leafCount))
+            ->when(($filters['progress'] ?? null) === 'ready', fn ($q) => $q->whereHas('scores', $scored, '>=', $leafCount))
+            ->when(($filters['sort'] ?? 'newest') === 'newest', fn ($q) => $q->latest('assigned_at'))
+            ->when(($filters['sort'] ?? null) === 'oldest', fn ($q) => $q->oldest('assigned_at'))
+            ->when(($filters['sort'] ?? null) === 'title', fn ($q) => $q->orderBy('title'))
+            ->orderBy('id')
+            ->paginate(9)
+            ->withQueryString();
 
         return response()->json([
             'proposals' => $proposals,
-            'leafCount' => $this->grader->leafCount(),
+            'filters' => (object) $filters,
+            'leafCount' => $leafCount,
+            'offices' => Office::query()->orderBy('name')->get(['id', 'name', 'code']),
         ]);
     }
 
@@ -63,6 +87,13 @@ class ScoringController extends Controller
             ]),
             'sections' => $this->ai->sections($proposal),
             'canScore' => Gate::allows('score', $proposal),
+            'canReturn' => Gate::allows('returnToProponent', $proposal),
+            'canSubmitToMain' => Gate::allows('submitToMain', $proposal),
+            'delegation' => [
+                'main_scorer' => $proposal->delegator?->only(['id', 'name']),
+                'helper' => $proposal->helper?->only(['id', 'name']),
+                'helper_submitted_at' => $proposal->helper_submitted_at?->toIso8601String(),
+            ],
             ...$this->state($proposal),
         ]);
     }
@@ -150,7 +181,7 @@ class ScoringController extends Controller
 
     public function finalize(Request $request, Proposal $proposal): JsonResponse
     {
-        Gate::authorize('score', $proposal);
+        Gate::authorize('returnToProponent', $proposal);
 
         $validated = $request->validate([
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -159,6 +190,18 @@ class ScoringController extends Controller
         $this->grader->finalize($proposal, $validated['notes'] ?? null, $request->user(), $this->ai->recommendations($proposal));
 
         return response()->json(['message' => "'{$proposal->title}' was scored and returned to the proponent."]);
+    }
+
+    /**
+     * A helper scorer is done: the proposal goes back to the main scorer, who reviews the scores and returns it.
+     */
+    public function submitToMain(Request $request, Proposal $proposal, ProposalDistribution $distribution): JsonResponse
+    {
+        Gate::authorize('submitToMain', $proposal);
+
+        $distribution->submitToMain($proposal, $request->user());
+
+        return response()->json(['message' => "'{$proposal->title}' was submitted to the main scorer for review."]);
     }
 
     /**
@@ -204,6 +247,7 @@ class ScoringController extends Controller
                 'complete' => $summary['complete'],
                 'rating' => ['label' => $summary['rating']->label(), 'value' => $summary['rating']->value, 'description' => $summary['rating']->description()],
                 'attributionPercent' => $summary['attributionPercent'],
+                'remark' => $summary['rating']->remark($summary['total']),
             ],
             'aiModel' => collect($items)->pluck('model')->filter()->first(),
             'generatedAt' => now()->toIso8601String(),
@@ -230,6 +274,7 @@ class ScoringController extends Controller
                 'complete' => $summary['complete'],
                 'rating' => ['label' => $summary['rating']->label(), 'value' => $summary['rating']->value, 'description' => $summary['rating']->description()],
                 'attributionPercent' => $summary['attributionPercent'],
+                'remark' => $summary['rating']->remark($summary['total']),
             ],
             'ai' => $this->ai->payload($proposal),
         ];

@@ -1,3 +1,4 @@
+import { EvaluationDownloads, GadRemark } from '@/components/gad-remark';
 import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import { PageState } from '@/components/page-state';
@@ -21,7 +22,7 @@ import {
     Bot,
     Check,
     CheckCheck,
-    Download,
+    FileSpreadsheet,
     FileText,
     LoaderCircle,
     Lock,
@@ -30,6 +31,7 @@ import {
     RotateCcw,
     Send,
     Sparkles,
+    UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -55,6 +57,8 @@ interface Summary {
     rating: { label: string; value: GadRating; description: string };
     /** Share of the budget attributable to GAD for the current total (HGDG). */
     attributionPercent: number;
+    /** The GAD evaluator's comment for the current total, written into the proposal when it is returned. */
+    remark: string;
 }
 
 type SavedScores = Record<number, { score: number | null; comment: string | null }>;
@@ -71,6 +75,14 @@ interface ScoringData extends ScoringState {
     questions: ScoringQuestion[];
     sections: DocSection[];
     canScore: boolean;
+    /** False for a helper scorer: they submit to the main scorer instead of returning it. */
+    canReturn: boolean;
+    canSubmitToMain: boolean;
+    delegation: {
+        main_scorer: { id: number; name: string } | null;
+        helper: { id: number; name: string } | null;
+        helper_submitted_at: string | null;
+    };
 }
 
 const POLL_MS = 3000;
@@ -89,7 +101,7 @@ export default function ScoreProposal() {
 
     if (!data) {
         return (
-            <AppLayout breadcrumbs={[{ title: 'Scoring', href: '/scoring' }]}>
+            <AppLayout breadcrumbs={[{ title: 'To score', href: '/scoring' }]}>
                 <Head title="Score proposal" />
                 <PageState error={error} onRetry={() => reload()} />
             </AppLayout>
@@ -100,7 +112,7 @@ export default function ScoreProposal() {
 }
 
 function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState: (state: ScoringState) => void }) {
-    const { proposal, questions, scores, summary, ai, sections, canScore } = data;
+    const { proposal, questions, scores, summary, ai, sections, canScore, canReturn, canSubmitToMain, delegation } = data;
     const navigate = useNavigate();
     const flash = useFlash();
 
@@ -112,6 +124,8 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
     const [itemErrors, setItemErrors] = useState<Record<number, string>>({});
     const [aiError, setAiError] = useState<string | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [submitOpen, setSubmitOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [focus, setFocus] = useState<{ section: number; nonce: number } | null>(null);
     const finalizeForm = useForm({ notes: '' });
 
@@ -229,10 +243,24 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 onSuccess: (res) => {
                     setFinalizeOpen(false);
                     flash.success(res.data.message);
-                    navigate('/scoring');
+                    navigate(`/proposals/${proposal.id}/results`);
                 },
             }),
         );
+
+    const submitToMain = async () => {
+        setSubmitting(true);
+        try {
+            const res = await api.post<{ message: string }>(`/scoring/${proposal.id}/submit-to-main`);
+            setSubmitOpen(false);
+            flash.success(res.data.message);
+            navigate('/scoring/proposals');
+        } catch (e) {
+            flash.error(errorMessage(e));
+        } finally {
+            setSubmitting(false);
+        }
+    };
 
     const panelComments: PanelComment[] = leaves.map((q) => ({
         itemCode: q.item_code,
@@ -245,7 +273,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
     return (
         <AppLayout
             breadcrumbs={[
-                { title: 'Scoring', href: '/scoring' },
+                { title: 'To score', href: '/scoring' },
                 { title: proposal.title, href: `/scoring/${proposal.id}` },
             ]}
         >
@@ -279,7 +307,29 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                             <FileText className="size-4" /> Results
                         </Link>
                     </Button>
-                    {canScore ? (
+                    {proposal.status !== 'pending' && (
+                        <Button variant="outline" size="sm" asChild>
+                            <a
+                                href={apiUrl(`/proposals/${proposal.id}/score-form`)}
+                                title={
+                                    proposal.status === 'finished'
+                                        ? 'The GAD Score Form locked in when the proposal was returned'
+                                        : 'A copy of the GAD Score Form with the scores saved so far'
+                                }
+                            >
+                                <FileSpreadsheet className="size-4" /> Excel
+                            </a>
+                        </Button>
+                    )}
+                    {canScore && canSubmitToMain ? (
+                        <Button
+                            onClick={() => setSubmitOpen(true)}
+                            disabled={!summary.complete}
+                            title={summary.complete ? undefined : 'Accept or score every criterion first'}
+                        >
+                            <Send className="size-4" /> Submit to main scorer
+                        </Button>
+                    ) : canScore && canReturn ? (
                         <Button
                             onClick={() => setFinalizeOpen(true)}
                             disabled={!summary.complete}
@@ -290,13 +340,11 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                     ) : (
                         <>
                             <StatusBadge status={proposal.status} />
-                            {proposal.has_graded_excel && (
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={apiUrl(`/proposals/${proposal.id}/graded`)}>
-                                        <Download className="size-4" /> Graded checklist
-                                    </a>
-                                </Button>
-                            )}
+                            <EvaluationDownloads
+                                baseUrl={`/proposals/${proposal.id}`}
+                                hasScoreForm={false}
+                                hasReviewedDocument={proposal.has_reviewed_document}
+                            />
                         </>
                     )}
                 </div>
@@ -318,6 +366,24 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 </section>
 
                 <section aria-label="GAD checklist" className="flex flex-col gap-3">
+                    {canSubmitToMain && delegation.main_scorer && (
+                        <p className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100">
+                            <UserRound className="mt-0.5 size-4 shrink-0" />
+                            <span>
+                                {delegation.main_scorer.name} passed this proposal to you. Score every criterion, then press{' '}
+                                <strong>Submit to main scorer</strong>; they review the scores and return it to the proponent.
+                            </span>
+                        </p>
+                    )}
+                    {canReturn && delegation.helper && delegation.helper_submitted_at && (
+                        <p className="flex items-start gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-100">
+                            <UserRound className="mt-0.5 size-4 shrink-0" />
+                            <span>
+                                Scored by {delegation.helper.name} and submitted to you. Review the scores, change any you disagree with, then return
+                                it to the proponent.
+                            </span>
+                        </p>
+                    )}
                     {!canScore && (
                         <p className="text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                             <Lock className="size-4" /> Read-only. This proposal is not open for scoring.
@@ -384,15 +450,39 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 </section>
             </div>
 
+            <Dialog open={submitOpen} onOpenChange={(open) => !submitting && setSubmitOpen(open)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Submit to the main scorer?</DialogTitle>
+                        <DialogDescription>
+                            Your scores ({formatScore(summary.total)} / {formatScore(summary.maxTotal)}) go to{' '}
+                            {delegation.main_scorer?.name ?? 'the main scorer'}, who reviews them and returns the proposal to the proponent. It leaves
+                            your To score list.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2">
+                        <DialogClose asChild>
+                            <Button variant="outline" disabled={submitting}>
+                                Cancel
+                            </Button>
+                        </DialogClose>
+                        <Button onClick={submitToMain} disabled={submitting}>
+                            {submitting ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />} Submit
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={finalizeOpen} onOpenChange={setFinalizeOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Return proposal to proponent?</DialogTitle>
                         <DialogDescription>
                             Final score {formatScore(summary.total)} / {formatScore(summary.maxTotal)}: {summary.rating.label}.{' '}
-                            {summary.rating.description} The graded checklist will be generated and the proponent notified. Scores are locked
-                            afterwards.
+                            {summary.rating.description} The filled GAD Score Form will be generated, the comment below will be written into the
+                            proposal, and the proponent notified. Scores are locked afterwards.
                         </DialogDescription>
+                        <GadRemark remark={summary.remark} />
                         <p className="bg-muted rounded-md px-3 py-2 text-sm">
                             GAD budget attribution: <span className="font-semibold">{summary.attributionPercent}%</span>
                             {proposal.budget !== null && (
@@ -461,15 +551,16 @@ function AiPanel({
         title = 'AI scoring needs a .docx file';
         detail = 'This proposal was uploaded in another format. Score it manually.';
     } else if (!ai.configured && ai.status === null) {
-        title = 'AI scoring is not configured';
-        detail = 'An administrator can enable it (ANTHROPIC_API_KEY on the server and AI scoring under Settings). You can still score manually.';
+        title = 'WGAD Assistant is not available';
+        detail = 'An administrator can enable it (an AI provider key on the server and AI scoring under Settings). You can still score manually.';
     } else if (ai.status === null) {
-        title = 'AI scoring has not run yet';
-        detail = 'The AI reads the proposal and suggests a score, analysis and recommendation for every criterion. You review each one.';
+        title = 'WGAD Assistant is ready when you are';
+        detail =
+            'Score on your own, or let the WGAD Assistant read the proposal and suggest a score, analysis and recommendation for every criterion. You review and decide each one.';
     } else if (active) {
         icon = <LoaderCircle className="size-5 animate-spin" />;
         title = ai.status === 'queued' ? 'Waiting for the AI to start…' : `AI is scoring… ${scored} / ${total}`;
-        detail = 'Criteria are scored one at a time. Results appear below as they arrive.';
+        detail = 'The AI is reading the proposal against every criterion. Results appear below as they arrive.';
     } else if (ai.status === 'paused') {
         icon = <PauseCircle className="size-5" />;
         title = `AI scoring paused · ${scored} / ${total} scored`;
@@ -502,7 +593,7 @@ function AiPanel({
                     <div className="flex flex-wrap gap-2">
                         {canRun && ai.status === null && (
                             <Button size="sm" onClick={() => onRun('all')} disabled={busy}>
-                                {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Run AI scoring
+                                {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Use WGAD Assistant
                             </Button>
                         )}
                         {canRun && ai.status !== null && unscored > 0 && (

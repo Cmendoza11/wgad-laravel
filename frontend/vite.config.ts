@@ -26,6 +26,8 @@ export default defineConfig(({ command, mode }) => {
             proxy: {
                 '/api': { target: backend, changeOrigin: false },
                 '/sanctum': { target: backend, changeOrigin: false },
+                // Sign in with Google: the redirect to Google and Google's callback (Laravel web routes).
+                '/auth': { target: backend, changeOrigin: false },
             },
         },
     };

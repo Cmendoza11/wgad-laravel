@@ -24,6 +24,9 @@ class Proposal extends Model
         'sender_id',
         'office_id',
         'assigned_scorer_id',
+        'delegated_by',
+        'helper_scorer_id',
+        'helper_submitted_at',
         'status',
         'revision',
         'file_path',
@@ -35,19 +38,28 @@ class Proposal extends Model
         'rating',
         'gad_attribution_percent',
         'scoring_notes',
+        'rejection_reason',
+        'rejection_note',
+        'rejected_at',
+        'rejected_by',
         'graded_excel_path',
+        'reviewed_docx_path',
         'submitted_at',
         'assigned_at',
+        'accepted_at',
         'returned_at',
     ];
 
     protected $hidden = [
         'file_path',
         'graded_excel_path',
+        'reviewed_docx_path',
     ];
 
     protected $appends = [
         'has_graded_excel',
+        'has_reviewed_document',
+        'gad_remark',
         'gad_budget',
     ];
 
@@ -63,13 +75,36 @@ class Proposal extends Model
             'gad_attribution_percent' => 'integer',
             'submitted_at' => 'datetime',
             'assigned_at' => 'datetime',
+            'accepted_at' => 'datetime',
+            'helper_submitted_at' => 'datetime',
             'returned_at' => 'datetime',
+            'rejected_at' => 'datetime',
         ];
     }
 
     public function getHasGradedExcelAttribute(): bool
     {
         return $this->graded_excel_path !== null;
+    }
+
+    /**
+     * Whether the proponent's document with the GAD evaluator's comment written in is available.
+     */
+    public function getHasReviewedDocumentAttribute(): bool
+    {
+        return $this->reviewed_docx_path !== null;
+    }
+
+    /**
+     * The GAD evaluator's comment, e.g. "Proposed project is gender-sensitive with 13.5 GAD Score (Project passes the GAD test)."
+     */
+    public function getGadRemarkAttribute(): ?string
+    {
+        if ($this->total_score === null || ! $this->rating instanceof GadRating) {
+            return null;
+        }
+
+        return $this->rating->remark($this->total_score);
     }
 
     /**
@@ -89,7 +124,7 @@ class Proposal extends Model
      */
     public function sender(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'sender_id');
+        return $this->belongsTo(User::class, 'sender_id')->withTrashed();
     }
 
     /**
@@ -97,7 +132,27 @@ class Proposal extends Model
      */
     public function scorer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_scorer_id');
+        return $this->belongsTo(User::class, 'assigned_scorer_id')->withTrashed();
+    }
+
+    /**
+     * The main scorer who passed this proposal to a helper (set while a helper has it).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function delegator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delegated_by')->withTrashed();
+    }
+
+    /**
+     * The scorer who helped score it for the main scorer.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function helper(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'helper_scorer_id')->withTrashed();
     }
 
     /**

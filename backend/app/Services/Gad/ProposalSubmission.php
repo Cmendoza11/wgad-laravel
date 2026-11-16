@@ -20,6 +20,8 @@ class ProposalSubmission
 {
     public const MAX_BUDGET = 999999999999.99;
 
+    public function __construct(private ScorerAssignment $assignment) {}
+
     /**
      * .docx only: the AI scorer and the section viewer need the document's text.
      *
@@ -36,7 +38,7 @@ class ProposalSubmission
     }
 
     /**
-     * Create a pending proposal for $proponent and tell the administrators it needs a scorer.
+     * Create a proposal for $proponent, hand it to a scorer when automatic assignment is on, and tell the administrators.
      *
      * @param  array{title: string, office_id: int, budget: float|int|string}  $attributes
      */
@@ -54,11 +56,15 @@ class ProposalSubmission
         $onBehalf = $submittedBy && $submittedBy->isNot($proponent) ? " on behalf of {$proponent->name}" : '';
         Audit::log('proposal_submitted', "Proposal '{$proposal->title}' submitted{$onBehalf}", $proposal);
 
+        $scorer = $this->assignment->autoAssign($proposal, $submittedBy ?? $proponent);
+
         Notification::send(
             User::where('role', Role::Admin)->where('is_active', true)->get(),
             new WorkflowNotification(
                 'New proposal submitted',
-                "{$proponent->name} submitted '{$proposal->title}'. Assign a scorer to begin grading.",
+                $scorer
+                    ? "{$proponent->name} submitted '{$proposal->title}'. It was sent to {$scorer->name} to accept or reject."
+                    : "{$proponent->name} submitted '{$proposal->title}'. Assign a scorer to begin grading.",
                 $proposal,
                 '/admin/proposals?status=pending',
             ),

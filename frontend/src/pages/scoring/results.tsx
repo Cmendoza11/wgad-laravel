@@ -1,3 +1,4 @@
+import { EvaluationDownloads, GadRemark } from '@/components/gad-remark';
 import { Head } from '@/components/head';
 import { PageState } from '@/components/page-state';
 import { RatingBadge } from '@/components/status-badge';
@@ -5,10 +6,11 @@ import { Button } from '@/components/ui/button';
 import { useUser } from '@/contexts/auth';
 import { useApi } from '@/hooks/use-api';
 import { useAppInfo } from '@/hooks/use-app-info';
+import { apiUrl } from '@/lib/api';
 import { formatDate, formatPeso, formatScore, statusLabels } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type GadRating, type Proposal } from '@/types';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Printer } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
 interface Row {
@@ -37,13 +39,15 @@ interface Results {
         complete: boolean;
         rating: { label: string; value: GadRating; description: string };
         attributionPercent: number;
+        remark: string;
     };
     aiModel: string | null;
     generatedAt: string;
 }
 
 /**
- * Structured evaluation results, laid out for the browser's "Print / Save as PDF".
+ * Structured evaluation results. Scorers and admins save the scores as the GAD Score Form (.xlsx);
+ * proponents can print the page ("Print / Save as PDF").
  */
 export default function EvaluationResults() {
     const { id } = useParams();
@@ -51,6 +55,8 @@ export default function EvaluationResults() {
     const appInfo = useAppInfo();
     const { data, error, reload } = useApi<Results>(`/proposals/${id}/results`);
     const backHref = user.role === 'sender' ? '/sender' : `/scoring/${id}`;
+    /** Scorers and admins keep the scores as the GAD Score Form (.xlsx); proponents print this page. */
+    const gadOffice = user.role !== 'sender';
 
     if (!data) {
         return (
@@ -75,9 +81,33 @@ export default function EvaluationResults() {
                             <ArrowLeft className="size-4" /> Back
                         </Link>
                     </Button>
-                    <Button size="sm" onClick={() => window.print()}>
-                        <Printer className="size-4" /> Print / Save as PDF
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <EvaluationDownloads
+                            baseUrl={`/proposals/${proposal.id}`}
+                            hasScoreForm={false}
+                            hasReviewedDocument={proposal.has_reviewed_document}
+                        />
+                        {gadOffice ? (
+                            proposal.status !== 'pending' && (
+                                <Button size="sm" asChild>
+                                    <a
+                                        href={apiUrl(`/proposals/${proposal.id}/score-form`)}
+                                        title={
+                                            proposal.status === 'finished'
+                                                ? 'The GAD Score Form locked in when the proposal was returned'
+                                                : 'A copy of the GAD Score Form with the scores saved so far'
+                                        }
+                                    >
+                                        <FileSpreadsheet className="size-4" /> Save as Excel (.xlsx)
+                                    </a>
+                                </Button>
+                            )
+                        ) : (
+                            <Button size="sm" onClick={() => window.print()}>
+                                <Printer className="size-4" /> Print / Save as PDF
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 <header className="border-b pb-4">
@@ -151,6 +181,18 @@ export default function EvaluationResults() {
                         </p>
                     </div>
                 </section>
+
+                {summary.scoredCount > 0 && (
+                    <GadRemark
+                        className="mt-3 print:break-inside-avoid"
+                        remark={summary.remark}
+                        label={
+                            summary.complete
+                                ? "GAD evaluator's comment (written in the proposal's Reviewed and Checked by block)"
+                                : "GAD evaluator's comment (provisional)"
+                        }
+                    />
+                )}
 
                 {!summary.complete && (
                     <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">

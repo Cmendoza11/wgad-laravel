@@ -27,7 +27,7 @@ class RegisteredUserController extends Controller
         $request->register();
 
         return response()->json([
-            'message' => 'Registration submitted. You can log in once an administrator approves your account.',
+            'message' => 'Registration submitted. Once an administrator approves your account, a one-time password is e-mailed to you.',
         ], 201);
     }
 }

@@ -31,14 +31,24 @@ class SettingsTest extends TestCase
             ->assertJsonPath('settings.institution_name', 'Mindoro State University')
             ->assertJsonPath('settings.campus_name', 'Bongabong Campus')
             ->assertJsonPath('settings.ai_enabled', true)
+            ->assertJsonPath('settings.auto_assign_scorer', true)
+            ->assertJsonPath('settings.login_lockout_enabled', true)
+            ->assertJsonPath('settings.login_max_attempts', 3)
+            ->assertJsonPath('settings.login_lockout_minutes', 2)
             ->assertJsonStructure(['settings', 'aiAvailable', 'activeScorers']);
 
         $this->actingAs($this->admin)->putJson(route('admin.settings.update'), [
             'institution_name' => 'Mindoro State University',
             'campus_name' => 'Bongabong Campus',
             'office_name' => 'GAD Focal Point System',
+            'auto_assign_scorer' => true,
+            'main_scorer_id' => 0,
             'max_active_scorers' => '5',
             'ai_enabled' => false,
+            'login_lockout_enabled' => true,
+            'login_max_attempts' => 3,
+            'login_lockout_minutes' => 2,
+            'two_factor_enabled' => false,
         ])
             ->assertOk()
             ->assertJsonPath('message', 'Settings saved.')
@@ -81,6 +91,8 @@ class SettingsTest extends TestCase
                 'campus' => 'Calapan City Campus',
                 'office' => 'Gender and Development (GAD) Office',
                 'aiLocal' => false,
+                'aiProvider' => 'Anthropic Claude',
+                'googleLogin' => false,
             ]);
     }
 
@@ -111,5 +123,74 @@ class SettingsTest extends TestCase
 
         $this->actingAs($scorer)->getJson(route('scoring.show', $proposal))->assertJsonPath('ai.configured', false);
         $this->assertNull(app(AiRunStore::class)->get($proposal->id));
+    }
+
+    public function test_login_lockout_limits_must_stay_within_safe_bounds()
+    {
+        $this->actingAs($this->admin)->putJson(route('admin.settings.update'), $this->settingsWith([
+            'login_max_attempts' => 1,
+            'login_lockout_minutes' => 0,
+        ]))->assertJsonValidationErrors(['login_max_attempts', 'login_lockout_minutes']);
+
+        $this->actingAs($this->admin)->putJson(route('admin.settings.update'), $this->settingsWith([
+            'login_max_attempts' => 11,
+            'login_lockout_minutes' => 61,
+        ]))->assertJsonValidationErrors(['login_max_attempts', 'login_lockout_minutes']);
+    }
+
+    public function test_the_admin_can_change_how_many_attempts_lock_sign_in_and_for_how_long()
+    {
+        $this->actingAs($this->admin)->putJson(route('admin.settings.update'), $this->settingsWith([
+            'login_max_attempts' => 5,
+            'login_lockout_minutes' => 10,
+        ]))->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'settings_updated', 'details' => 'Changed login_max_attempts, login_lockout_minutes']);
+        auth()->guard('web')->logout();
+
+        $user = User::factory()->create();
+        foreach (range(1, 4) as $i) {
+            $this->postJson(route('login'), ['email' => $user->email, 'password' => 'wrong'])->assertUnprocessable();
+        }
+        $this->postJson(route('login'), ['email' => $user->email, 'password' => 'wrong'])
+            ->assertTooManyRequests()
+            ->assertJsonPath('retry_after', 600);
+    }
+
+    public function test_turning_the_lockout_off_lets_failed_logins_continue_without_locking()
+    {
+        Settings::put(['login_lockout_enabled' => false]);
+        $user = User::factory()->create();
+
+        foreach (range(1, 6) as $i) {
+            $this->postJson(route('login'), ['email' => $user->email, 'password' => 'wrong'])
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.email.0', 'Invalid email or password.');
+        }
+
+        $this->postJson(route('login'), ['email' => $user->email, 'password' => 'password'])->assertOk();
+    }
+
+    public function test_turning_the_lockout_off_releases_accounts_that_are_already_locked()
+    {
+        $user = User::factory()->create();
+        foreach (range(1, 3) as $i) {
+            $this->postJson(route('login'), ['email' => $user->email, 'password' => 'wrong']);
+        }
+        $this->postJson(route('login'), ['email' => $user->email, 'password' => 'password'])->assertTooManyRequests();
+
+        Settings::put(['login_lockout_enabled' => false]);
+
+        $this->postJson(route('login'), ['email' => $user->email, 'password' => 'password'])->assertOk();
+    }
+
+    /**
+     * A full, valid settings form with some values replaced.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function settingsWith(array $overrides): array
+    {
+        return array_merge(Settings::all(), $overrides);
     }
 }

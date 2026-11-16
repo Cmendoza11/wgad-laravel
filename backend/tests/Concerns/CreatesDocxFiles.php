@@ -20,8 +20,9 @@ trait CreatesDocxFiles
 
     /**
      * @param  list<string>  $paragraphs
+     * @param  array<string, string>  $extraParts  extra zip entries (name => content), e.g. to build a malicious package
      */
-    protected function docxBytes(array $paragraphs): string
+    protected function docxBytes(array $paragraphs, array $extraParts = []): string
     {
         $body = implode('', array_map(
             fn (string $text) => '<w:p><w:r><w:t xml:space="preserve">'.htmlspecialchars($text, ENT_XML1).'</w:t></w:r></w:p>',
@@ -33,7 +34,12 @@ trait CreatesDocxFiles
         $path = (string) tempnam(sys_get_temp_dir(), 'docx');
         $zip = new ZipArchive;
         $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
         $zip->addFromString('word/document.xml', $xml);
+        foreach ($extraParts as $name => $content) {
+            $zip->addFromString($name, $content);
+        }
         $zip->close();
 
         $bytes = (string) file_get_contents($path);

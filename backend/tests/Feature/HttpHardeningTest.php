@@ -39,15 +39,22 @@ class HttpHardeningTest extends TestCase
         $this->postJson(route('register'), ['email' => 'flood@example.com'])->assertStatus(429);
     }
 
-    public function test_new_accounts_need_a_strong_password()
+    public function test_the_sign_up_form_cannot_set_a_password()
     {
-        $form = ['name' => 'New Scorer', 'role' => 'scorer', 'privacy_consent' => true];
+        // Passwords are only chosen after signing in with the e-mailed one-time password (OneTimePasswordTest),
+        // where Password::defaults() applies; a password sent with the sign-up form is ignored.
+        $this->postJson(route('register'), [
+            'name' => 'New Scorer',
+            'email' => 'new@example.com',
+            'role' => 'scorer',
+            'privacy_consent' => true,
+            'password' => 'Bongabong#2026',
+            'password_confirmation' => 'Bongabong#2026',
+        ])->assertCreated();
 
-        $this->postJson(route('register'), $form + ['email' => 'weak@example.com', 'password' => 'password1', 'password_confirmation' => 'password1'])
-            ->assertJsonValidationErrors(['password' => 'at least 10 characters']);
-
-        $this->postJson(route('register'), $form + ['email' => 'strong@example.com', 'password' => 'Bongabong#2026', 'password_confirmation' => 'Bongabong#2026'])
-            ->assertCreated();
+        $user = User::where('email', 'new@example.com')->firstOrFail();
+        $this->assertFalse(password_verify('Bongabong#2026', $user->password));
+        $this->assertTrue($user->must_change_password);
     }
 
     public function test_login_attempts_from_one_address_are_rate_limited()
@@ -64,11 +71,11 @@ class HttpHardeningTest extends TestCase
     {
         $user = User::factory()->create();
 
-        foreach (range(1, 6) as $i) {
+        foreach (range(1, 4) as $i) {
             $this->postJson(route('login'), ['email' => $user->email, 'password' => 'Secret-guess-'.$i]);
         }
 
-        $this->assertSame(5, AuditLog::where('action', 'login_failed')->count());
+        $this->assertSame(3, AuditLog::where('action', 'login_failed')->count());
         $this->assertDatabaseHas('audit_logs', ['action' => 'login_locked_out', 'details' => "Too many failed logins for {$user->email}"]);
         $this->assertFalse(AuditLog::where('details', 'like', '%Secret-guess%')->exists());
     }

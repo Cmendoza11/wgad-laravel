@@ -31,7 +31,8 @@ class DemoProposalSeeder extends Seeder
             ->recycle($senders)
             ->afterMaking(fn (Proposal $p) => $p->office_id = $senders->firstWhere('id', $p->sender_id)->office_id);
 
-        $proposal()->count(40)->create();
+        $proposal()->count(35)->create();
+        $proposal()->count(5)->rejected($scorer)->create();
         $proposal()->count(30)->grading($scorer)->create();
         $proposal()->count(30)->finished($scorer)->create();
     }

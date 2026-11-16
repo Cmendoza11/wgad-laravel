@@ -90,7 +90,7 @@ class UserManagementTest extends TestCase
         $proponent = Proposal::factory()->create()->sender;
 
         $this->actingAsApi($this->admin)->deleteJson("/api/v1/users/{$rejected->id}")->assertOk();
-        $this->assertModelMissing($rejected);
+        $this->assertSoftDeleted($rejected);
 
         $this->actingAsApi($this->admin)->deleteJson("/api/v1/users/{$proponent->id}")->assertStatus(409);
         $this->actingAsApi($this->admin)->deleteJson("/api/v1/users/{$this->admin->id}")->assertForbidden();

@@ -1,6 +1,6 @@
-import AppearanceToggleDropdown from '@/components/appearance-dropdown';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { NotificationBell } from '@/components/notification-bell';
+import ThemeToggle from '@/components/theme-toggle';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useUser } from '@/contexts/auth';
@@ -24,7 +24,7 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                 <span className="border-primary/20 bg-primary/8 text-primary mr-2 hidden rounded-full border px-2.5 py-0.5 text-xs font-medium sm:inline-flex">
                     {roleLabels[user.role]}
                 </span>
-                <AppearanceToggleDropdown />
+                <ThemeToggle />
                 <NotificationBell />
             </div>
         </header>

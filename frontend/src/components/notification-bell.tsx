@@ -17,13 +17,13 @@ export function NotificationBell() {
 
     const open = async (n: AppNotification) => {
         const res = await api.post<{ url: string | null }>(`/notifications/${n.id}/read`);
-        await refresh();
+        await refresh({ force: true });
         if (res.data.url) navigate(toAppPath(res.data.url));
     };
 
     const markAllRead = async () => {
         await api.post('/notifications/read-all');
-        await refresh();
+        await refresh({ force: true });
     };
 
     return (

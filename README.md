@@ -45,7 +45,10 @@ In production Laravel serves the built React app, so the app and the API share o
 *GAD budget = proposed budget × attribution.* The bands live in `backend/config/wgad.php` (`budget_attribution`)
 and can be adjusted if the GAD office uses a different table.
 
-The checklist is loaded from `backend/storage/app/templates/GAD-Checklist-Hack4Gov.xlsx`.
+The checklist is loaded from the GAD office's GAD Score Form, `backend/resources/templates/GAD-Score-Form.xlsx`.
+When a proposal is returned, the system fills in a copy of that form (project details, each score under No / Partly yes / Yes,
+element scores, comments, total and interpretation) and writes the GAD comment, e.g. *"Proposed project is gender-sensitive
+with 13.5 GAD Score (Project passes the GAD test)."*, after `Comment:` under the GAD reviewer in the proposal's .docx.
 Admin → GAD Checklist → **Reload from Excel template** reads it again (saved scores are kept).
 
 ### Who can do what
@@ -145,6 +148,9 @@ evaluator's decisions count. With Ollama, a proposal longer than the context win
 After changing the provider, run `php artisan optimize` (production) and restart the queue worker.
 
 ## Deploying to production
+
+**Hostinger web hosting with automatic deploys from GitHub** (merge to `main` → tests → live): follow
+[deploy/README.md](deploy/README.md). The steps below are for a server you manage yourself.
 
 1. **Server**: PHP 8.2+ (extensions above), MySQL 8 or MariaDB 10.6+, Apache (or Nginx), HTTPS certificate,
    Node.js 20+ only on the machine that builds the web app.

@@ -1,88 +1,114 @@
+import { FilterBar, NativeSelect, SearchInput, useFilters } from '@/components/filter-bar';
 import { Head } from '@/components/head';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
-import { StatCard } from '@/components/stat-card';
-import { RatingBadge, StatusBadge } from '@/components/status-badge';
+import { Pagination } from '@/components/pagination';
+import { DeleteProposalDialog } from '@/components/scoring/delete-proposal-dialog';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useUser } from '@/contexts/auth';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
-import { formatDate, formatScore, MAX_TOTAL } from '@/lib/gad';
-import { type Proposal } from '@/types';
-import { CheckCircle2, ClipboardCheck, Gauge, Inbox } from 'lucide-react';
-import { Link } from 'react-router';
+import { apiUrl } from '@/lib/api';
+import { formatDate, formatPeso } from '@/lib/gad';
+import { type Office, type Paginated, type Proposal } from '@/types';
+import { ExternalLink, FileText, Inbox, PenLine, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
 
-interface ScoringInbox {
-    proposals: Proposal[];
+interface ToScoreData {
+    proposals: Paginated<Proposal>;
     leafCount: number;
+    offices: Office[];
 }
 
+type Filters = { search?: string; office_id?: string; progress?: string; sort?: string; page?: string };
+
+const progressOptions = [
+    { value: 'not_started', label: 'Not started' },
+    { value: 'in_progress', label: 'In progress' },
+    { value: 'ready', label: 'All criteria scored' },
+];
+
+const sortOptions = [
+    { value: 'oldest', label: 'Oldest first' },
+    { value: 'title', label: 'Title A–Z' },
+];
+
+/**
+ * The proposals the scorer has to score now, filtered and paginated on the server; opening one asks first
+ * (StartScoringDialog). Returned ones live under Scored proposals.
+ */
 export default function ScoringIndex() {
     const user = useUser();
-    const { data, error, reload } = useApi<ScoringInbox>('/scoring');
+    const isAdmin = user.role === 'admin';
+    const { filters, query, setFilter, setPage } = useFilters<Filters>();
+    const { data, error, reload } = useApi<ToScoreData>(`/scoring${query ? `?${query}` : ''}`);
+    const [selected, setSelected] = useState<Proposal | null>(null);
+    const [deleting, setDeleting] = useState<Proposal | null>(null);
+    const filtered = Boolean(filters.search || filters.office_id || filters.progress);
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Scoring', href: '/scoring' }]}>
-            <Head title="Scoring" />
-            {!data ? <PageState error={error} onRetry={() => reload()} /> : <ScoringLists {...data} isAdmin={user.role === 'admin'} />}
-        </AppLayout>
-    );
-}
-
-function ScoringLists({ proposals, leafCount, isAdmin }: ScoringInbox & { isAdmin: boolean }) {
-    const active = proposals.filter((p) => p.status === 'now_grading');
-    const done = proposals.filter((p) => p.status === 'finished');
-    const scoredDone = done.filter((p) => p.total_score !== null);
-    const average = scoredDone.length ? scoredDone.reduce((sum, p) => sum + (p.total_score ?? 0), 0) / scoredDone.length : null;
-
-    return (
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
-            <PageHeader
-                eyebrow="Evaluation"
-                title={isAdmin ? 'Scoring' : 'My proposals'}
-                description={
-                    isAdmin
-                        ? 'Every proposal being graded and those already returned.'
-                        : 'Proposals assigned to you by the GAD office. Accept or override each AI suggestion; scores save automatically.'
-                }
-            />
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <StatCard label="To score" value={active.length} icon={ClipboardCheck} tone="blue" hint="Now grading" />
-                <StatCard label="Returned" value={done.length} icon={CheckCircle2} tone="emerald" hint="Sent back to proponents" />
-                <StatCard label="Average score" value={formatScore(average)} icon={Gauge} tone="violet" hint="Of returned proposals, out of 20" />
-            </div>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>To score ({active.length})</CardTitle>
-                    <CardDescription>
-                        {isAdmin
+        <AppLayout breadcrumbs={[{ title: 'To score', href: '/scoring' }]}>
+            <Head title="To score" />
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
+                <PageHeader
+                    eyebrow="Evaluation"
+                    title={`To score${data ? ` (${data.proposals.total})` : ''}`}
+                    description={
+                        isAdmin
                             ? 'All proposals currently being graded.'
-                            : 'Proposals the administrator has assigned to you. Scores save automatically as you go.'}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {active.length === 0 ? (
-                        <div className="text-muted-foreground flex flex-col items-center gap-3 rounded-lg border border-dashed py-12 text-center text-sm">
-                            <span className="bg-muted flex size-12 items-center justify-center rounded-full">
-                                <Inbox className="size-6" />
+                            : 'Proposals you accepted under Proposals. Accept or override each AI suggestion; scores save automatically.'
+                    }
+                />
+
+                <FilterBar>
+                    <SearchInput value={filters.search} onSearch={(v) => setFilter('search', v)} placeholder="Search title or proponent" />
+                    <NativeSelect
+                        label="All colleges & offices"
+                        value={filters.office_id}
+                        options={(data?.offices ?? []).map((o) => ({ value: String(o.id), label: `${o.code} – ${o.name}` }))}
+                        onChange={(v) => setFilter('office_id', v)}
+                    />
+                    <NativeSelect
+                        label="Any progress"
+                        value={filters.progress}
+                        options={progressOptions}
+                        onChange={(v) => setFilter('progress', v)}
+                    />
+                    <NativeSelect label="Newest first" value={filters.sort} options={sortOptions} onChange={(v) => setFilter('sort', v)} />
+                </FilterBar>
+
+                {!data ? (
+                    <PageState error={error} onRetry={() => reload()} />
+                ) : data.proposals.data.length === 0 ? (
+                    <div className="text-muted-foreground flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-sm">
+                        <span className="bg-muted flex size-12 items-center justify-center rounded-full">
+                            <Inbox className="size-6" />
+                        </span>
+                        {filtered ? (
+                            <span>
+                                <span className="text-foreground block font-medium">No proposal matches these filters</span>
+                                Clear the search or pick other filters.
                             </span>
+                        ) : (
                             <span>
                                 <span className="text-foreground block font-medium">You're all caught up</span>
-                                Nothing to score right now.
+                                Nothing to score right now. Proposals you have returned are in Scored proposals.
                             </span>
-                        </div>
-                    ) : (
-                        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                            {active.map((p) => {
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            {data.proposals.data.map((p) => {
                                 const scored = p.scored_items ?? 0;
-                                const pct = leafCount ? Math.round((scored / leafCount) * 100) : 0;
+                                const pct = data.leafCount ? Math.round((scored / data.leafCount) * 100) : 0;
                                 return (
                                     <li
                                         key={p.id}
-                                        className="hover:border-primary/40 bg-background flex flex-col gap-3 rounded-xl border p-4 shadow-xs transition-[border-color,box-shadow] hover:shadow-md"
+                                        className="hover:border-primary/40 bg-card flex flex-col gap-3 rounded-xl border p-4 shadow-xs transition-[border-color,box-shadow] hover:shadow-md"
                                     >
                                         <div className="flex items-start justify-between gap-2">
                                             <p className="font-medium break-words">{p.title}</p>
@@ -98,7 +124,7 @@ function ScoringLists({ proposals, leafCount, isAdmin }: ScoringInbox & { isAdmi
                                             <div className="text-muted-foreground mb-1 flex justify-between text-xs">
                                                 <span>Progress</span>
                                                 <span className="tabular-nums">
-                                                    {scored} / {leafCount} items
+                                                    {scored} / {data.leafCount} items
                                                 </span>
                                             </div>
                                             <div className="bg-muted h-2 overflow-hidden rounded-full">
@@ -108,70 +134,102 @@ function ScoringLists({ proposals, leafCount, isAdmin }: ScoringInbox & { isAdmi
                                                 />
                                             </div>
                                         </div>
-                                        <Button asChild className="mt-auto">
-                                            <Link to={`/scoring/${p.id}`}>{scored > 0 ? 'Continue scoring' : 'Start scoring'}</Link>
-                                        </Button>
+                                        <div className="mt-auto flex gap-2">
+                                            <Button className="flex-1" onClick={() => setSelected(p)}>
+                                                {scored > 0 ? 'Continue scoring' : 'Start scoring'}
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                onClick={() => setDeleting(p)}
+                                                aria-label={`Delete ${p.title}`}
+                                                title="Delete (you can restore it from Recently deleted)"
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </Button>
+                                        </div>
                                     </li>
                                 );
                             })}
                         </ul>
-                    )}
-                </CardContent>
-            </Card>
+                        <Pagination page={data.proposals} onPage={setPage} />
+                    </>
+                )}
 
-            <Card className="overflow-hidden">
-                <CardHeader>
-                    <CardTitle>Returned ({done.length})</CardTitle>
-                    <CardDescription>Proposals already scored and sent back to their proponents.</CardDescription>
-                </CardHeader>
-                <div className="overflow-x-auto border-t">
-                    {done.length === 0 ? (
-                        <p className="text-muted-foreground py-8 text-center text-sm">None yet.</p>
-                    ) : (
-                        <table className="data-table">
-                            <thead className="text-muted-foreground border-b text-left text-xs">
-                                <tr>
-                                    <th className="py-2 pr-4 font-medium">Proposal</th>
-                                    <th className="py-2 pr-4 font-medium">Proponent</th>
-                                    <th className="py-2 pr-4 text-right font-medium">Score</th>
-                                    <th className="py-2 pr-4 font-medium">Rating</th>
-                                    <th className="py-2 font-medium">Returned</th>
-                                    <th className="py-2 font-medium">
-                                        <span className="sr-only">Results</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                                {done.map((p) => (
-                                    <tr key={p.id}>
-                                        <td className="py-3 pr-4">
-                                            <Link to={`/scoring/${p.id}`} className="font-medium hover:underline">
-                                                {p.title}
-                                            </Link>
-                                        </td>
-                                        <td className="py-3 pr-4">{p.sender?.name}</td>
-                                        <td className="py-3 pr-4 text-right tabular-nums">
-                                            {formatScore(p.total_score)} / {MAX_TOTAL}
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            <RatingBadge rating={p.rating} />
-                                        </td>
-                                        <td className="py-3 whitespace-nowrap">{formatDate(p.returned_at)}</td>
-                                        <td className="py-3 text-right">
-                                            <Link
-                                                to={`/proposals/${p.id}/results`}
-                                                className="text-primary text-xs font-medium whitespace-nowrap hover:underline"
-                                            >
-                                                Results
-                                            </Link>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </div>
-            </Card>
-        </div>
+                <StartScoringDialog proposal={selected} leafCount={data?.leafCount ?? 0} onClose={() => setSelected(null)} />
+                <DeleteProposalDialog proposal={deleting} onClose={() => setDeleting(null)} onDeleted={() => reload({ silent: true })} />
+            </div>
+        </AppLayout>
+    );
+}
+
+/**
+ * A look at the proposal before opening the scoresheet, so a click on the card never drops the scorer
+ * straight into scoring.
+ */
+function StartScoringDialog({ proposal, leafCount, onClose }: { proposal: Proposal | null; leafCount: number; onClose: () => void }) {
+    const navigate = useNavigate();
+    const scored = proposal?.scored_items ?? 0;
+    const resuming = scored > 0;
+
+    return (
+        <Dialog open={proposal !== null} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-lg">
+                {proposal && (
+                    <>
+                        <DialogHeader>
+                            <DialogTitle className="pr-6 break-words">{proposal.title}</DialogTitle>
+                            <DialogDescription>
+                                {resuming
+                                    ? `You have scored ${scored} of ${leafCount} criteria. Continue where you left off?`
+                                    : 'Review the proposal details before you start scoring it against the GAD checklist.'}
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border p-4 text-sm">
+                            <dt className="text-muted-foreground">Proponent</dt>
+                            <dd className="break-words">{proposal.sender?.name ?? '—'}</dd>
+                            <dt className="text-muted-foreground">College / office</dt>
+                            <dd className="break-words">{proposal.office ? `${proposal.office.name} (${proposal.office.code})` : '—'}</dd>
+                            <dt className="text-muted-foreground">Proposed budget</dt>
+                            <dd>{formatPeso(proposal.budget)}</dd>
+                            <dt className="text-muted-foreground">Revision</dt>
+                            <dd>{proposal.revision}</dd>
+                            <dt className="text-muted-foreground">Submitted</dt>
+                            <dd>{formatDate(proposal.submitted_at ?? proposal.created_at)}</dd>
+                            <dt className="text-muted-foreground">Assigned to you</dt>
+                            <dd>{formatDate(proposal.assigned_at)}</dd>
+                            <dt className="text-muted-foreground">Document</dt>
+                            <dd className="min-w-0">
+                                <a
+                                    href={apiUrl(`/proposals/${proposal.id}/file`)}
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="text-primary inline-flex max-w-full items-center gap-1 hover:underline"
+                                >
+                                    <FileText className="size-3.5 shrink-0" />
+                                    <span className="truncate">{proposal.original_filename}</span>
+                                    <ExternalLink className="size-3 shrink-0" />
+                                </a>
+                            </dd>
+                        </dl>
+
+                        <p className="text-muted-foreground text-xs">
+                            Scores save automatically as you go, so you can leave and continue later. The proposal goes back to the proponent only
+                            when you press "Return to proponent".
+                        </p>
+
+                        <DialogFooter className="gap-2">
+                            <DialogClose asChild>
+                                <Button variant="outline">Cancel</Button>
+                            </DialogClose>
+                            <Button onClick={() => navigate(`/scoring/${proposal.id}`)}>
+                                <PenLine className="size-4" /> {resuming ? 'Continue scoring' : 'Start scoring'}
+                            </Button>
+                        </DialogFooter>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
     );
 }

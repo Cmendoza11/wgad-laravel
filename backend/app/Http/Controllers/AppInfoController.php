@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\GoogleSignInController;
 use App\Services\Gad\Ai\AiScoringService;
 use App\Support\Settings;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +20,9 @@ class AppInfoController extends Controller
             'campus' => Settings::get('campus_name'),
             'office' => Settings::get('office_name'),
             'aiLocal' => $ai->runsLocally(),
+            'aiProvider' => $ai->providerName(),
+            // Show "Continue with Google" only once GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
+            'googleLogin' => GoogleSignInController::configured(),
         ]);
     }
 }

@@ -25,6 +25,7 @@ class ProposalRevision extends Model
         'gad_attribution_percent',
         'scoring_notes',
         'graded_excel_path',
+        'reviewed_docx_path',
         'item_scores',
         'submitted_at',
         'returned_at',
@@ -33,10 +34,13 @@ class ProposalRevision extends Model
     protected $hidden = [
         'file_path',
         'graded_excel_path',
+        'reviewed_docx_path',
     ];
 
     protected $appends = [
         'has_graded_excel',
+        'has_reviewed_document',
+        'gad_remark',
     ];
 
     protected function casts(): array
@@ -60,6 +64,26 @@ class ProposalRevision extends Model
     }
 
     /**
+     * Whether the proponent's document with the GAD evaluator's comment written in is available.
+     */
+    public function getHasReviewedDocumentAttribute(): bool
+    {
+        return $this->reviewed_docx_path !== null;
+    }
+
+    /**
+     * The GAD evaluator's comment, e.g. "Proposed project is gender-sensitive with 13.5 GAD Score (Project passes the GAD test)."
+     */
+    public function getGadRemarkAttribute(): ?string
+    {
+        if ($this->total_score === null || ! $this->rating instanceof GadRating) {
+            return null;
+        }
+
+        return $this->rating->remark($this->total_score);
+    }
+
+    /**
      * @return BelongsTo<Proposal, $this>
      */
     public function proposal(): BelongsTo
@@ -72,6 +96,6 @@ class ProposalRevision extends Model
      */
     public function scorer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'scorer_id');
+        return $this->belongsTo(User::class, 'scorer_id')->withTrashed();
     }
 }

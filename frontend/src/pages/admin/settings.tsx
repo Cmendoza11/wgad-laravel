@@ -12,7 +12,7 @@ import { useApi } from '@/hooks/use-api';
 import { setAppInfo } from '@/hooks/use-app-info';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
-import { LoaderCircle, Settings2 } from 'lucide-react';
+import { LoaderCircle, Settings2, ShieldCheck } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SystemSettings = {
@@ -20,14 +20,24 @@ type SystemSettings = {
     campus_name: string;
     office_name: string;
     max_active_scorers: number;
+    auto_assign_scorer: boolean;
+    /** User id of the main scorer, 0 = none. */
+    main_scorer_id: number;
     ai_enabled: boolean;
+    login_lockout_enabled: boolean;
+    login_max_attempts: number;
+    login_lockout_minutes: number;
+    two_factor_enabled: boolean;
 };
 
 interface SettingsData {
     settings: SystemSettings;
     aiAvailable: boolean;
     aiLocal: boolean;
+    aiProvider: string;
     activeScorers: number;
+    scorers: { id: number; name: string; email: string }[];
+    mailDelivers: boolean;
 }
 
 export default function SettingsPage() {
@@ -41,7 +51,7 @@ export default function SettingsPage() {
     );
 }
 
-function SettingsForm({ settings, aiAvailable, aiLocal, activeScorers }: SettingsData) {
+function SettingsForm({ settings, aiAvailable, aiLocal, aiProvider, activeScorers, scorers, mailDelivers }: SettingsData) {
     const { success } = useFlash();
     const form = useForm<SystemSettings>(settings);
 
@@ -127,6 +137,48 @@ function SettingsForm({ settings, aiAvailable, aiLocal, activeScorers }: Setting
                         <InputError message={form.errors.max_active_scorers} />
                     </div>
 
+                    <div className="grid gap-2 sm:w-96">
+                        <Label htmlFor="main_scorer_id">Main scorer</Label>
+                        <select
+                            id="main_scorer_id"
+                            className="native-select"
+                            value={form.data.main_scorer_id}
+                            onChange={(e) => form.setData('main_scorer_id', Number(e.target.value))}
+                        >
+                            <option value={0}>None: spread new proposals across scorers</option>
+                            {scorers.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                    {s.name} ({s.email})
+                                </option>
+                            ))}
+                        </select>
+                        <p className="text-muted-foreground text-xs">
+                            Every new proposal goes to the main scorer first. Only they pass proposals to other scorers for help (one at a time or in
+                            a batch), and they review and return the proposals a helper scored.
+                        </p>
+                        <InputError message={form.errors.main_scorer_id} />
+                    </div>
+
+                    <div className="grid gap-2">
+                        <div className="flex items-start gap-3">
+                            <Checkbox
+                                id="auto_assign_scorer"
+                                checked={form.data.auto_assign_scorer}
+                                onCheckedChange={(v) => form.setData('auto_assign_scorer', v === true)}
+                                className="mt-0.5"
+                            />
+                            <div className="grid gap-1">
+                                <Label htmlFor="auto_assign_scorer">Assign new proposals automatically</Label>
+                                <p className="text-muted-foreground text-xs">
+                                    A proposal goes straight to a scorer's "To score" list as soon as the proponent submits it: a revision to the
+                                    scorer of the previous round, a new proposal to the active scorer with the fewest proposals to score. Turn this
+                                    off to assign every proposal yourself under Proposals.
+                                </p>
+                            </div>
+                        </div>
+                        <InputError message={form.errors.auto_assign_scorer} />
+                    </div>
+
                     <div className="grid gap-2">
                         <div className="flex items-start gap-3">
                             <Checkbox
@@ -138,19 +190,114 @@ function SettingsForm({ settings, aiAvailable, aiLocal, activeScorers }: Setting
                             <div className="grid gap-1">
                                 <Label htmlFor="ai_enabled">AI-assisted scoring</Label>
                                 <p className="text-muted-foreground text-xs">
-                                    When a scorer is assigned, the AI ({aiLocal ? 'a local model on this server' : 'Claude, an outside service'})
-                                    suggests a score, analysis and recommendation for every checklist item. Scorers accept or override each
-                                    suggestion; only their final scores count. Turn this off to score manually only.
+                                    When a scorer is assigned, the AI (
+                                    {aiLocal ? 'a local model on this server' : `${aiProvider}, an outside service`}) suggests a score, analysis and
+                                    recommendation for every checklist item. Scorers accept or override each suggestion; only their final scores
+                                    count. Turn this off to score manually only.
                                 </p>
                             </div>
                         </div>
                         {!aiAvailable && (
                             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                                AI scoring is not available on this server: in the backend .env file, set ANTHROPIC_API_KEY (Claude) or
-                                WGAD_AI_PROVIDER=ollama (local model), and WGAD_AI_ENABLED=true. This switch takes effect once it is.
+                                AI scoring is not available on this server: in the backend .env file, set WGAD_AI_PROVIDER=gemini and WGAD_AI_API_KEY
+                                (free key from Google AI Studio), ANTHROPIC_API_KEY (Claude) or WGAD_AI_PROVIDER=ollama (local model), and
+                                WGAD_AI_ENABLED=true. This switch takes effect once it is.
                             </p>
                         )}
                         <InputError message={form.errors.ai_enabled} />
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <ShieldCheck className="size-5" /> Login security
+                    </CardTitle>
+                    <CardDescription>Protects accounts from password guessing (brute-force attacks).</CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-5">
+                    <div className="flex items-start gap-3">
+                        <Checkbox
+                            id="login_lockout_enabled"
+                            checked={form.data.login_lockout_enabled}
+                            onCheckedChange={(v) => form.setData('login_lockout_enabled', v === true)}
+                            className="mt-0.5"
+                        />
+                        <div className="grid gap-1">
+                            <Label htmlFor="login_lockout_enabled">Lock sign-in after wrong passwords</Label>
+                            <p className="text-muted-foreground text-xs">
+                                {form.data.login_lockout_enabled
+                                    ? `After ${form.data.login_max_attempts || '?'} wrong passwords, that account cannot sign in from the same device for ${form.data.login_lockout_minutes || '?'} minute${form.data.login_lockout_minutes === 1 ? '' : 's'}, even with the right password.`
+                                    : 'Wrong passwords never lock an account.'}
+                            </p>
+                        </div>
+                    </div>
+                    <InputError message={form.errors.login_lockout_enabled} />
+
+                    {!form.data.login_lockout_enabled && (
+                        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                            Accounts are easier to break into while this is off. Turning it off also unlocks accounts that are locked now. Basic flood
+                            protection stays on: at most 20 sign-in attempts a minute from one address and 10 a minute for one account.
+                        </p>
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                            <Label htmlFor="login_max_attempts">Wrong passwords before locking</Label>
+                            <Input
+                                id="login_max_attempts"
+                                type="number"
+                                min={2}
+                                max={10}
+                                value={form.data.login_max_attempts}
+                                onChange={(e) => form.setData('login_max_attempts', Number(e.target.value))}
+                                disabled={!form.data.login_lockout_enabled}
+                                required
+                            />
+                            <p className="text-muted-foreground text-xs">2 to 10 attempts.</p>
+                            <InputError message={form.errors.login_max_attempts} />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="login_lockout_minutes">Lock duration (minutes)</Label>
+                            <Input
+                                id="login_lockout_minutes"
+                                type="number"
+                                min={1}
+                                max={60}
+                                value={form.data.login_lockout_minutes}
+                                onChange={(e) => form.setData('login_lockout_minutes', Number(e.target.value))}
+                                disabled={!form.data.login_lockout_enabled}
+                                required
+                            />
+                            <p className="text-muted-foreground text-xs">1 to 60 minutes.</p>
+                            <InputError message={form.errors.login_lockout_minutes} />
+                        </div>
+                    </div>
+
+                    <div className="grid gap-2 border-t pt-5">
+                        <div className="flex items-start gap-3">
+                            <Checkbox
+                                id="two_factor_enabled"
+                                checked={form.data.two_factor_enabled}
+                                onCheckedChange={(v) => form.setData('two_factor_enabled', v === true)}
+                                className="mt-0.5"
+                            />
+                            <div className="grid gap-1">
+                                <Label htmlFor="two_factor_enabled">Two-factor sign-in (code by e-mail)</Label>
+                                <p className="text-muted-foreground text-xs">
+                                    After the password, everyone must also enter a 6-digit code sent to their e-mail. A stolen password alone is no
+                                    longer enough to sign in. Codes expire after 10 minutes and allow 5 tries.
+                                </p>
+                            </div>
+                        </div>
+                        {form.data.two_factor_enabled && !mailDelivers && (
+                            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                E-mail is not set up on this server (MAIL_MAILER=log), so codes are not delivered: they are written to
+                                backend/storage/logs/laravel.log. Set up MAIL_* in the backend .env file before using this for real.
+                            </p>
+                        )}
+                        <InputError message={form.errors.two_factor_enabled} />
                     </div>
                 </CardContent>
             </Card>

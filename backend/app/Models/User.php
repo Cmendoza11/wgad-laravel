@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +20,8 @@ use Throwable;
 class User extends Authenticatable implements JWTSubject
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    // SoftDeletes: a deleted account cannot sign in (auth only finds non-deleted users), but stays on record.
+    use HasFactory, Notifiable, SoftDeletes;
 
     /**
      * How many previous passwords a new password may not repeat (NotRecentlyUsedPassword).
@@ -44,6 +46,7 @@ class User extends Authenticatable implements JWTSubject
     protected $hidden = [
         'password',
         'remember_token',
+        'temporary_password_expires_at',
     ];
 
     /**
@@ -58,6 +61,8 @@ class User extends Authenticatable implements JWTSubject
             'password' => 'hashed',
             'role' => Role::class,
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
+            'temporary_password_expires_at' => 'datetime',
         ];
     }
 

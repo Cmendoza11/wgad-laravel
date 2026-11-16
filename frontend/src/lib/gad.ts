@@ -1,9 +1,19 @@
-import { type GadRating, type ProposalStatus, type Role } from '@/types';
+import { type GadRating, type ProposalStage, type ProposalStatus, type Role } from '@/types';
 
 export const statusLabels: Record<ProposalStatus, string> = {
     pending: 'Pending',
     now_grading: 'Now Grading',
     finished: 'Finished',
+    rejected: 'Rejected',
+};
+
+export const stageLabels: Record<ProposalStage, string> = {
+    pending: 'Pending',
+    accepted: 'Accepted',
+    now_scoring: 'Now scoring',
+    scored: 'Scored',
+    finished: 'Finished',
+    rejected: 'Rejected',
 };
 
 export const ratingLabels: Record<GadRating, string> = {
