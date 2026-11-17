@@ -5,6 +5,7 @@ import { PageState } from '@/components/page-state';
 import { Pagination } from '@/components/pagination';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useConfirm } from '@/contexts/confirm';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
@@ -47,10 +48,18 @@ export default function RecycleBin() {
     const { filters, query, setFilter, setPage } = useFilters<Filters>();
     const { data, error, reload } = useApi<RecycleBinData>(`/admin/recycle-bin${query ? `?${query}` : ''}`);
     const { run, pending } = useAction();
+    const confirm = useConfirm();
 
-    const restore = (record: DeletedRecord) => {
-        const note = record.type === 'user' ? ' The account comes back as pending until you approve it.' : '';
-        if (!window.confirm(`Restore ${TYPES[record.type].label.toLowerCase()} "${record.label}"?${note}`)) return;
+    const restore = async (record: DeletedRecord) => {
+        const ok = await confirm({
+            title: `Restore ${TYPES[record.type].label.toLowerCase()} "${record.label}"?`,
+            description:
+                record.type === 'user'
+                    ? 'The account comes back as pending until you approve it.'
+                    : 'It comes back to its lists exactly as it was when it was deleted.',
+            confirmLabel: 'Restore',
+        });
+        if (!ok) return;
         run(
             () => api.post(`/admin/recycle-bin/${record.id}/restore`),
             () => reload({ silent: true }),

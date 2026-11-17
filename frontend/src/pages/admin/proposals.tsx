@@ -7,6 +7,7 @@ import { RatingBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useConfirm } from '@/contexts/confirm';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
@@ -28,20 +29,42 @@ export default function AdminProposals() {
     const { filters, query, setFilter, setPage } = useFilters<Filters>();
     const { data, error, reload } = useApi<ProposalsData>(`/admin/proposals${query ? `?${query}` : ''}`);
     const { run, pending } = useAction();
+    const confirm = useConfirm();
     const refresh = () => reload({ silent: true });
 
-    const assign = (p: Proposal, scorerId: string) => {
+    const assign = async (p: Proposal, scorerId: string) => {
         if (!scorerId) return;
+        const scorer = data?.scorers.find((s) => s.id === Number(scorerId));
+        const ok = await confirm({
+            title: `Assign "${p.title}" to ${scorer?.name ?? 'this scorer'}?`,
+            description: p.scorer
+                ? `It moves from ${p.scorer.name} to ${scorer?.name ?? 'the new scorer'}, who is notified. Saved scores are kept.`
+                : 'The scorer is notified and can start grading it.',
+            confirmLabel: 'Assign',
+        });
+        if (!ok) return;
         run(() => api.patch(`/admin/proposals/${p.id}/assign`, { scorer_id: Number(scorerId) }), refresh);
     };
 
-    const setStatus = (p: Proposal, status: 'pending' | 'now_grading', message: string) => {
-        if (!window.confirm(message)) return;
+    const setStatus = async (p: Proposal, status: 'pending' | 'now_grading', message: string) => {
+        const ok = await confirm({
+            title: status === 'now_grading' ? 'Reopen for scoring?' : 'Unassign the scorer?',
+            description: message,
+            confirmLabel: status === 'now_grading' ? 'Reopen' : 'Unassign',
+            tone: status === 'pending' ? 'destructive' : 'default',
+        });
+        if (!ok) return;
         run(() => api.patch(`/admin/proposals/${p.id}/status`, { status }), refresh);
     };
 
-    const archive = (p: Proposal) => {
-        if (!window.confirm(`Archive "${p.title}"? It will be hidden from all lists (soft delete).`)) return;
+    const archive = async (p: Proposal) => {
+        const ok = await confirm({
+            title: `Archive "${p.title}"?`,
+            description: 'It is hidden from every list and moved to the Recycle Bin, where it can be restored.',
+            confirmLabel: 'Archive',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         run(() => api.delete(`/admin/proposals/${p.id}`), refresh);
     };
 

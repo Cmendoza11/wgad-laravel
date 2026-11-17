@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/contexts/auth';
+import { useConfirm } from '@/contexts/confirm';
 import { api, toAppPath } from '@/lib/api';
 import { formatDate } from '@/lib/gad';
 import { cn } from '@/lib/utils';
@@ -11,6 +12,7 @@ import { useNavigate } from 'react-router';
 export function NotificationBell() {
     const { notifications, refresh } = useAuth();
     const navigate = useNavigate();
+    const confirm = useConfirm();
     if (!notifications) return null;
 
     const { unread, items } = notifications;
@@ -22,6 +24,12 @@ export function NotificationBell() {
     };
 
     const markAllRead = async () => {
+        const ok = await confirm({
+            title: `Mark all ${unread} notification(s) as read?`,
+            description: 'They stay in the list, without the unread highlight.',
+            confirmLabel: 'Mark as read',
+        });
+        if (!ok) return;
         await api.post('/notifications/read-all');
         await refresh({ force: true });
     };

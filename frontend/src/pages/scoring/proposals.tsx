@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useUser } from '@/contexts/auth';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
@@ -414,6 +415,7 @@ function TransferDialog({
     onDone: () => void;
 }) {
     const flash = useFlash();
+    const confirm = useConfirm();
     const [scorerId, setScorerId] = useState<number | null>(null);
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -429,6 +431,14 @@ function TransferDialog({
 
     const submit = async () => {
         if (!proposals || scorerId === null) return;
+        const target = scorers.find((s) => s.id === scorerId)?.name ?? 'this scorer';
+        const what = proposals.length === 1 ? `"${proposals[0].title}"` : `${proposals.length} proposals`;
+        const ok = await confirm({
+            title: `Pass ${what} to ${target}?`,
+            description: `${target} is notified and continues from the scores already saved.`,
+            confirmLabel: 'Pass on',
+        });
+        if (!ok) return;
         setBusy(true);
         setErrors({});
         try {
@@ -574,6 +584,7 @@ function ProposalModal({
     onTransfer?: (proposal: Proposal) => void;
 }) {
     const flash = useFlash();
+    const confirm = useConfirm();
     const navigate = useNavigate();
     const [view, setView] = useState<'details' | 'reject'>('details');
     const [reason, setReason] = useState('');
@@ -599,6 +610,12 @@ function ProposalModal({
 
     const accept = async () => {
         if (!p) return;
+        const ok = await confirm({
+            title: `Accept "${p.title}"?`,
+            description: 'It moves to To score, and the proponent sees that it is being evaluated.',
+            confirmLabel: 'Accept',
+        });
+        if (!ok) return;
         setBusy('accept');
         try {
             const res = await api.post<{ message: string }>(`/scoring/proposals/${p.id}/accept`);
@@ -611,6 +628,13 @@ function ProposalModal({
 
     const reject = async () => {
         if (!p) return;
+        const ok = await confirm({
+            title: `Reject "${p.title}"?`,
+            description: 'The proponent is notified with your reason and note, and can submit a revised document.',
+            confirmLabel: 'Reject proposal',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         setBusy('reject');
         setErrors({});
         try {

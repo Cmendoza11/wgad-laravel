@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUser } from '@/contexts/auth';
+import { type ConfirmOptions, useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
@@ -49,6 +50,7 @@ export default function Users() {
     const { success } = useFlash();
     const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
     const form = useForm<UserForm>(blank);
+    const confirm = useConfirm();
     const refresh = () => reload({ silent: true });
 
     const open = (user: UserRow | 'new') => {
@@ -67,8 +69,17 @@ export default function Users() {
         setEditing(user);
     };
 
-    const save: FormEventHandler = (e) => {
+    const save: FormEventHandler = async (e) => {
         e.preventDefault();
+        const isNew = editing === 'new';
+        const ok = await confirm({
+            title: isNew ? `Create an account for ${form.data.name || 'this person'}?` : `Save changes to ${form.data.name || 'this account'}?`,
+            description: isNew
+                ? `A one-time password is e-mailed to ${form.data.email || 'their address'}; they choose their own at the first sign-in.`
+                : 'The new details apply from their next request.',
+            confirmLabel: isNew ? 'Create account' : 'Save changes',
+        });
+        if (!ok) return;
         const onSuccess = (res: AxiosResponse<{ message: string }>) => {
             success(res.data.message);
             setEditing(null);
@@ -90,27 +101,43 @@ export default function Users() {
         }
     };
 
-    const remove = (user: UserRow) => {
-        const question = `Delete ${user.name} (${user.email})?\n\nThey can no longer sign in. Their proposals, scores and history are kept, and you can restore the account under Status → Deleted.`;
-        if (!window.confirm(question)) return;
+    const remove = async (user: UserRow) => {
+        const ok = await confirm({
+            title: `Delete ${user.name} (${user.email})?`,
+            description:
+                'They can no longer sign in. Their proposals, scores and history are kept, and you can restore the account under Status → Deleted.',
+            confirmLabel: 'Delete account',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         run(() => api.delete(`/admin/users/${user.id}`), refresh);
     };
 
-    const restore = (user: UserRow) => {
-        if (!window.confirm(`Restore ${user.name}? The account comes back as pending until you approve it.`)) return;
+    const restore = async (user: UserRow) => {
+        const ok = await confirm({
+            title: `Restore ${user.name}?`,
+            description: 'The account comes back as pending until you approve it.',
+            confirmLabel: 'Restore',
+        });
+        if (!ok) return;
         run(() => api.post(`/admin/users/${user.id}/restore`), refresh);
     };
 
-    const update = (user: User, changes: Partial<Pick<User, 'is_active' | 'role' | 'office_id'>>, confirmText?: string) => {
-        if (confirmText && !window.confirm(confirmText)) return;
+    const update = async (user: User, changes: Partial<Pick<User, 'is_active' | 'role' | 'office_id'>>, question: ConfirmOptions) => {
+        if (!(await confirm(question))) return;
         run(
             () => api.patch(`/admin/users/${user.id}`, changes),
             () => reload({ silent: true }),
         );
     };
 
-    const sendOneTimePassword = (user: User) => {
-        if (!window.confirm(`E-mail a new one-time password to ${user.name}? The previous one stops working.`)) return;
+    const sendOneTimePassword = async (user: User) => {
+        const ok = await confirm({
+            title: `E-mail a new one-time password to ${user.name}?`,
+            description: 'The previous one stops working right away.',
+            confirmLabel: 'Send password',
+        });
+        if (!ok) return;
         run(
             () => api.post(`/admin/users/${user.id}/one-time-password`),
             () => reload({ silent: true }),
@@ -206,7 +233,11 @@ export default function Users() {
                                                                 update(
                                                                     u,
                                                                     { role: e.target.value as User['role'] },
-                                                                    `Change ${u.name}'s role to ${data.roles.find((r) => r.value === e.target.value)?.label ?? e.target.value}?`,
+                                                                    {
+                                                                        title: `Change ${u.name}'s role to ${data.roles.find((r) => r.value === e.target.value)?.label ?? e.target.value}?`,
+                                                                        description: 'Their menus and permissions change from their next request.',
+                                                                        confirmLabel: 'Change role',
+                                                                    },
                                                                 )
                                                             }
                                                             className="native-select h-8"
@@ -223,7 +254,18 @@ export default function Users() {
                                                             aria-label={`College or office of ${u.name}`}
                                                             value={u.office_id ?? ''}
                                                             disabled={isDeleted || pending}
-                                                            onChange={(e) => update(u, { office_id: e.target.value ? Number(e.target.value) : null })}
+                                                            onChange={(e) =>
+                                                                update(
+                                                                    u,
+                                                                    { office_id: e.target.value ? Number(e.target.value) : null },
+                                                                    {
+                                                                        title: `Move ${u.name} to ${data.offices.find((o) => o.id === Number(e.target.value))?.code ?? 'no college/office'}?`,
+                                                                        description:
+                                                                            'New proposals they file are listed under this unit. Earlier proposals keep theirs.',
+                                                                        confirmLabel: 'Move',
+                                                                    },
+                                                                )
+                                                            }
                                                             className="native-select h-8 max-w-48"
                                                         >
                                                             <option value="">None</option>
@@ -288,7 +330,13 @@ export default function Users() {
                                                                         update(
                                                                             u,
                                                                             { is_active: false },
-                                                                            `Deactivate ${u.name}? They will be signed out.`,
+                                                                            {
+                                                                                title: `Deactivate ${u.name}?`,
+                                                                                description:
+                                                                                    'They are signed out and cannot sign in until you activate the account again.',
+                                                                                confirmLabel: 'Deactivate',
+                                                                                tone: 'destructive',
+                                                                            },
                                                                         )
                                                                     }
                                                                 >
@@ -299,7 +347,18 @@ export default function Users() {
                                                                     size="sm"
                                                                     className="w-28"
                                                                     disabled={pending}
-                                                                    onClick={() => update(u, { is_active: true })}
+                                                                    onClick={() =>
+                                                                        update(
+                                                                            u,
+                                                                            { is_active: true },
+                                                                            {
+                                                                                title: `Approve ${u.name}?`,
+                                                                                description:
+                                                                                    'They can sign in. If they have no password yet, a one-time password is e-mailed to them.',
+                                                                                confirmLabel: 'Approve',
+                                                                            },
+                                                                        )
+                                                                    }
                                                                 >
                                                                     Approve
                                                                 </Button>

@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import { setAppInfo } from '@/hooks/use-app-info';
@@ -53,10 +54,17 @@ export default function SettingsPage() {
 
 function SettingsForm({ settings, aiAvailable, aiLocal, aiProvider, activeScorers, scorers, mailDelivers }: SettingsData) {
     const { success } = useFlash();
+    const confirm = useConfirm();
     const form = useForm<SystemSettings>(settings);
 
-    const submit: FormEventHandler = (e) => {
+    const submit: FormEventHandler = async (e) => {
         e.preventDefault();
+        const ok = await confirm({
+            title: 'Save the system settings?',
+            description: 'The changes apply to every user right away: scoring, sign-in security, AI and the names shown on reports.',
+            confirmLabel: 'Save settings',
+        });
+        if (!ok) return;
         form.put<{ message: string; settings: SystemSettings }>('/admin/settings', {
             onSuccess: (res) => {
                 success(res.data.message);

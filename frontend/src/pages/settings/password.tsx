@@ -2,6 +2,7 @@ import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import PasswordHint from '@/components/password-hint';
 import { PasswordInput } from '@/components/password-input';
+import { useConfirm } from '@/contexts/confirm';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
@@ -31,8 +32,16 @@ export default function Password() {
         password_confirmation: '',
     });
 
-    const updatePassword: FormEventHandler = (e) => {
+    const confirm = useConfirm();
+
+    const updatePassword: FormEventHandler = async (e) => {
         e.preventDefault();
+        const ok = await confirm({
+            title: 'Change your password?',
+            description: 'Your other signed-in sessions are signed out. Use the new password the next time you sign in.',
+            confirmLabel: 'Change password',
+        });
+        if (!ok) return;
 
         put('/settings/password', {
             onSuccess: () => reset(),

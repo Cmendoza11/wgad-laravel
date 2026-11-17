@@ -1,6 +1,7 @@
 import './app.css';
 
 import { AuthProvider } from '@/contexts/auth';
+import { ConfirmProvider } from '@/contexts/confirm';
 import { FlashProvider } from '@/contexts/flash';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { AppRoutes } from '@/routes';
@@ -16,7 +17,9 @@ createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
             <AuthProvider>
                 <FlashProvider>
-                    <AppRoutes />
+                    <ConfirmProvider>
+                        <AppRoutes />
+                    </ConfirmProvider>
                 </FlashProvider>
             </AuthProvider>
         </BrowserRouter>

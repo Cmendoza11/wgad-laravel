@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
@@ -115,6 +116,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
     const { proposal, questions, scores, summary, ai, sections, canScore, canReturn, canSubmitToMain, delegation } = data;
     const navigate = useNavigate();
     const flash = useFlash();
+    const confirm = useConfirm();
 
     const [comments, setComments] = useState<Record<number, string>>(() =>
         Object.fromEntries(Object.entries(scores).map(([qid, s]) => [qid, s.comment ?? ''])),
@@ -201,15 +203,29 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
             api.put<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}`, { score, comment: comments[question.id] ?? '' }),
         );
 
-    const accept = (question: ScoringQuestion) =>
-        itemRequest(question, () => api.post<ScoringState>(`/scoring/${proposal.id}/ai/accept/${question.id}`));
+    const accept = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Use the WGAD Assistant's score for item ${question.item_code}?`,
+            description: 'Its suggested score and reason become your score and comment for this item. You can still change them.',
+            confirmLabel: 'Use suggestion',
+        });
+        if (ok) itemRequest(question, () => api.post<ScoringState>(`/scoring/${proposal.id}/ai/accept/${question.id}`));
+    };
 
-    const reset = (question: ScoringQuestion) =>
+    const reset = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Clear your score for item ${question.item_code}?`,
+            description: 'Your score and comment for this item are discarded.',
+            confirmLabel: 'Clear',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         itemRequest(
             question,
             () => api.post<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}/reset`),
             () => setComments((c) => ({ ...c, [question.id]: '' })),
         );
+    };
 
     const saveComment = (question: ScoringQuestion) => {
         const current = scores[question.id];
@@ -233,11 +249,39 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
         });
     };
 
-    const runAi = (target: 'all' | 'unscored') => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target }));
-    const rerunItem = (question: ScoringQuestion) =>
-        aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target: 'question', question_id: question.id }));
+    const runAi = async (target: 'all' | 'unscored') => {
+        const ok = await confirm({
+            title: target === 'all' ? 'Ask the WGAD Assistant to score every item?' : 'Ask the WGAD Assistant to score the remaining items?',
+            description:
+                'The proposal text is sent to the AI provider. Its suggestions are recommendations only: your own scores are kept until you accept a suggestion.',
+            confirmLabel: 'Use WGAD Assistant',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target }));
+    };
+    const rerunItem = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Ask the WGAD Assistant again for item ${question.item_code}?`,
+            description: 'Its previous suggestion for this item is replaced. Your own score is kept.',
+            confirmLabel: 'Ask again',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target: 'question', question_id: question.id }));
+    };
+    const acceptAll = async () => {
+        const ok = await confirm({
+            title: 'Use every WGAD Assistant suggestion?',
+            description: 'Items you have not scored yet take the suggested score and reason. Items you already scored keep your score.',
+            confirmLabel: 'Use suggestions',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/accept-all`));
+    };
 
-    const finalize = () =>
+    const finalize = async () => {
+        const ok = await confirm({
+            title: `Return "${proposal.title}" to the proponent?`,
+            description: 'The scores become final: the proponent gets their document with the GAD comment, and the GAD Score Form is saved.',
+            confirmLabel: 'Return to proponent',
+        });
+        if (!ok) return;
         enqueue(() =>
             finalizeForm.post<{ message: string }>(`/scoring/${proposal.id}/finalize`, {
                 onSuccess: (res) => {
@@ -247,8 +291,15 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 },
             }),
         );
+    };
 
     const submitToMain = async () => {
+        const ok = await confirm({
+            title: 'Submit your scores to the main scorer?',
+            description: 'The main scorer reviews them and returns the proposal to the proponent. You can no longer change the scores.',
+            confirmLabel: 'Submit',
+        });
+        if (!ok) return;
         setSubmitting(true);
         try {
             const res = await api.post<{ message: string }>(`/scoring/${proposal.id}/submit-to-main`);
@@ -406,7 +457,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                         unscored={aiUnscored}
                         awaitingReview={awaitingReview}
                         onRun={runAi}
-                        onAcceptAll={() => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/accept-all`))}
+                        onAcceptAll={acceptAll}
                     />
 
                     <CriteriaOverview leaves={leaves} ai={ai} scores={scores} />
