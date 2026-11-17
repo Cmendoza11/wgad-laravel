@@ -34,6 +34,11 @@ const GOOGLE_ERRORS: Record<string, string> = {
     removed: 'This account was removed by the administrator. Contact the GAD office if you need access again.',
 };
 
+/** The account a lock belongs to: the server matches e-mail addresses without regard to case or spaces around them. */
+function accountKey(email: string): string {
+    return email.trim().toLowerCase();
+}
+
 function formatWait(seconds: number): string {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
@@ -51,23 +56,26 @@ export default function Login() {
     const [data, setData] = useState({ email: '', password: '', remember: false });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
-    // Sign-in is locked after 3 wrong passwords; the server enforces it, this only shows the countdown.
-    const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+    // Wrong passwords lock one e-mail address (the server enforces it per account); this only shows the countdown,
+    // and only while that address is typed in: another account can still sign in.
+    const [locks, setLocks] = useState<Record<string, number>>({});
     const [now, setNow] = useState(() => Date.now());
+    const lockedUntil = locks[accountKey(data.email)];
     const secondsLeft = lockedUntil ? Math.max(0, Math.ceil((lockedUntil - now) / 1000)) : 0;
+    const anyLock = Object.keys(locks).length > 0;
 
     useEffect(() => {
-        if (!lockedUntil) return;
+        if (!anyLock) return;
         const timer = setInterval(() => {
             const current = Date.now();
             setNow(current);
-            if (current >= lockedUntil) {
-                setLockedUntil(null);
-                setErrors({});
-            }
+            setLocks((all) => {
+                const active = Object.fromEntries(Object.entries(all).filter(([, until]) => until > current));
+                return Object.keys(active).length === Object.keys(all).length ? all : active;
+            });
         }, 1000);
         return () => clearInterval(timer);
-    }, [lockedUntil]);
+    }, [anyLock]);
 
     const submit: FormEventHandler = async (e) => {
         e.preventDefault();
@@ -83,8 +91,9 @@ export default function Login() {
         } catch (err) {
             const wait = lockoutSeconds(err);
             if (wait) {
-                setNow(Date.now());
-                setLockedUntil(Date.now() + wait * 1000);
+                const at = Date.now();
+                setNow(at);
+                setLocks((all) => ({ ...all, [accountKey(data.email)]: at + wait * 1000 }));
                 setErrors({});
             } else {
                 setErrors(validationErrors(err) ?? { email: errorMessage(err) });
@@ -130,9 +139,10 @@ export default function Login() {
                 >
                     <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <div>
-                        <p className="font-medium">Sign-in temporarily locked</p>
+                        <p className="font-medium">Sign-in temporarily locked for this account</p>
                         <p>
-                            Too many failed attempts. Try again in <span className="font-mono tabular-nums">{formatWait(secondsLeft)}</span>.
+                            Too many failed attempts. Try again in <span className="font-mono tabular-nums">{formatWait(secondsLeft)}</span>, or sign
+                            in with a different email address.
                         </p>
                     </div>
                 </div>
