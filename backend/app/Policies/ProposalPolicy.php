@@ -76,12 +76,12 @@ class ProposalPolicy
     }
 
     /**
-     * Scoring is open while the proposal is being graded, to its assigned scorer (admins may step in).
+     * Scoring is open while the proposal is being graded, to its assigned scorer only. Administrators monitor and
+     * manage; they do not score.
      */
     public function score(User $user, Proposal $proposal): bool
     {
-        return $proposal->status === ProposalStatus::NowGrading
-            && ($proposal->assigned_scorer_id === $user->id || $user->isAdmin());
+        return $proposal->status === ProposalStatus::NowGrading && $proposal->assigned_scorer_id === $user->id;
     }
 
     /**
@@ -102,8 +102,8 @@ class ProposalPolicy
     }
 
     /**
-     * Passing proposals to other scorers: the main scorer (for proposals they hold or passed on) and admins,
-     * while the proposal is still open (pending or being scored).
+     * Passing proposals to other scorers: the main scorer, for proposals they hold or passed on, while the proposal
+     * is still open (pending or being scored). Administrators assign scorers from Admin → Proposals instead.
      */
     public function transfer(User $user, Proposal $proposal): bool
     {
@@ -111,8 +111,8 @@ class ProposalPolicy
             return false;
         }
 
-        return $user->isAdmin()
-            || (ScorerAssignment::mainScorer()?->is($user) && ($proposal->assigned_scorer_id === $user->id || $proposal->delegated_by === $user->id));
+        return (bool) ScorerAssignment::mainScorer()?->is($user)
+            && ($proposal->assigned_scorer_id === $user->id || $proposal->delegated_by === $user->id);
     }
 
     /**
@@ -145,11 +145,14 @@ class ProposalPolicy
     }
 
     /**
-     * A proposal offered to a scorer waits for them to accept it (it moves to "To score") or reject it.
+     * A proposal offered to a scorer waits for them to accept it (it moves to "To score") or reject it: their
+     * decision (or the main scorer's, for one they passed on), not an administrator's.
      */
     public function respond(User $user, Proposal $proposal): bool
     {
-        return $proposal->status === ProposalStatus::Pending && $this->isGadOffice($user, $proposal) && $proposal->assigned_scorer_id !== null;
+        return $proposal->status === ProposalStatus::Pending
+            && $proposal->assigned_scorer_id !== null
+            && ($proposal->assigned_scorer_id === $user->id || $proposal->delegated_by === $user->id);
     }
 
     /**

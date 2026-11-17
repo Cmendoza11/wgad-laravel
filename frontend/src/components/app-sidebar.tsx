@@ -24,14 +24,8 @@ import AppLogo from './app-logo';
 const navByRole: Record<Role, NavGroup[]> = {
     admin: [
         { title: 'Overview', items: [{ title: 'Dashboard', url: '/admin', icon: LayoutGrid }] },
-        {
-            title: 'Evaluation',
-            items: [
-                { title: 'Proposals', url: '/admin/proposals', icon: FileText },
-                { title: 'To score', url: '/scoring', icon: ClipboardCheck },
-                { title: 'Scored proposals', url: '/scoring/history', icon: CheckCircle2 },
-            ],
-        },
+        // Administrators monitor and manage the evaluation; the scoring itself belongs to the scorers.
+        { title: 'Monitoring', items: [{ title: 'Proposals', url: '/admin/proposals', icon: FileText }] },
         {
             title: 'Administration',
             items: [

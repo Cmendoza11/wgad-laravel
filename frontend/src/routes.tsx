@@ -104,7 +104,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoringIndex />
                         </RequireAuth>
                     }
@@ -112,7 +112,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/history"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoringHistory />
                         </RequireAuth>
                     }
@@ -120,7 +120,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/proposals"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScorerProposals />
                         </RequireAuth>
                     }
@@ -128,7 +128,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/team"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <TeamReview />
                         </RequireAuth>
                     }
@@ -136,7 +136,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/deleted"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <RecentlyDeleted />
                         </RequireAuth>
                     }
@@ -144,7 +144,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/:id"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoreProposal />
                         </RequireAuth>
                     }

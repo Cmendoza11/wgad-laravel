@@ -81,7 +81,9 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         Route::delete('proposals/{proposal}', [SenderProposalController::class, 'destroy'])->name('proposals.destroy');
     });
 
-    Route::middleware('role:scorer,admin')->prefix('scoring')->name('scoring.')->group(function () {
+    // Scoring is the scorers' work only. Administrators monitor and manage (admin/proposals: list, results, files,
+    // assign a scorer, export), but never score, accept, reject or pass on proposals themselves.
+    Route::middleware('role:scorer')->prefix('scoring')->name('scoring.')->group(function () {
         Route::get('/', [ScoringController::class, 'index'])->name('index');
         // Before {proposal}, so "deleted" is not read as a proposal id.
         Route::get('proposals', [ProposalInboxController::class, 'index'])->name('proposals.index');

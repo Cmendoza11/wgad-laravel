@@ -177,7 +177,7 @@ export default function AdminProposals() {
                                                             </DropdownMenuItem>
                                                             {p.status !== 'pending' && (
                                                                 <DropdownMenuItem asChild>
-                                                                    <Link to={`/scoring/${p.id}`}>View scoresheet</Link>
+                                                                    <Link to={`/proposals/${p.id}/results`}>View scores</Link>
                                                                 </DropdownMenuItem>
                                                             )}
                                                             {p.has_graded_excel && (

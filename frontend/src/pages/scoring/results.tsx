@@ -54,7 +54,7 @@ export default function EvaluationResults() {
     const user = useUser();
     const appInfo = useAppInfo();
     const { data, error, reload } = useApi<Results>(`/proposals/${id}/results`);
-    const backHref = user.role === 'sender' ? '/sender' : `/scoring/${id}`;
+    const backHref = { sender: '/sender', admin: '/admin/proposals', scorer: `/scoring/${id}` }[user.role];
     /** Scorers and admins keep the scores as the GAD Score Form (.xlsx); proponents print this page. */
     const gadOffice = user.role !== 'sender';
 
