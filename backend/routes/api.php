@@ -137,6 +137,10 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
 
         Route::get('audit-logs', [Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
 
+        // File Manager: every proposal file by year → college/office → proposal → version (read and download only).
+        Route::get('files', [Admin\FileManagerController::class, 'index'])->name('files.index');
+        Route::get('files/archive', [Admin\FileManagerController::class, 'archive'])->middleware('throttle:exports')->name('files.archive');
+
         Route::get('recycle-bin', [Admin\RecycleBinController::class, 'index'])->name('recycle-bin.index');
         Route::post('recycle-bin/{record}/restore', [Admin\RecycleBinController::class, 'restore'])->name('recycle-bin.restore');
         Route::get('report', [Admin\AuditLogController::class, 'report'])->middleware('throttle:exports')->name('report');
