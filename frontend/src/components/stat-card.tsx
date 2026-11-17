@@ -33,14 +33,19 @@ export function StatCard({
     href?: string | null;
 }) {
     const body = (
-        <Card className={cn('group relative h-full p-5', href && 'hover:border-primary/40 transition-[border-color,box-shadow] hover:shadow-md')}>
+        <Card
+            className={cn(
+                'group relative h-full gap-0 p-3.5 sm:p-5',
+                href && 'hover:border-primary/40 transition-[border-color,box-shadow] hover:shadow-md',
+            )}
+        >
             <div className="flex items-start justify-between gap-3">
-                <p className="text-muted-foreground text-sm font-medium">{label}</p>
-                <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', tones[tone])}>
-                    <Icon className="size-[18px]" aria-hidden />
+                <p className="text-muted-foreground text-xs leading-snug font-medium sm:text-sm">{label}</p>
+                <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset sm:size-9', tones[tone])}>
+                    <Icon className="size-4 sm:size-[18px]" aria-hidden />
                 </span>
             </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
+            <p className="mt-2 text-xl font-semibold tracking-tight break-words tabular-nums sm:text-2xl">{value}</p>
             {(hint || href) && (
                 <p className="text-muted-foreground mt-1 flex items-center gap-1 text-xs">
                     {hint}

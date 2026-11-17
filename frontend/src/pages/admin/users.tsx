@@ -302,8 +302,8 @@ export default function Users() {
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-3 pr-4 whitespace-nowrap">{formatDate(u.created_at)}</td>
-                                                    <td className="py-3 pr-4 whitespace-nowrap">{formatDate(u.last_login_at, true)}</td>
+                                                    <td className="min-w-24 py-3 pr-4">{formatDate(u.created_at)}</td>
+                                                    <td className="min-w-28 py-3 pr-4">{formatDate(u.last_login_at, true)}</td>
                                                     <td className="py-3 text-right">
                                                         <div className="flex items-center justify-end gap-2">
                                                             {isDeleted ? (

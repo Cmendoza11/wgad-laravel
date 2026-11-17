@@ -330,18 +330,19 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
         >
             <Head title={`Score: ${proposal.title}`} />
 
-            <div className="bg-background/95 sticky top-14 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 backdrop-blur">
-                <div className="min-w-0 flex-1">
-                    <h1 className="truncate text-base font-semibold">{proposal.title}</h1>
+            <div className="bg-background/95 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-3 py-3 backdrop-blur sm:sticky sm:top-14 sm:px-4">
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                    <h1 className="text-base font-semibold sm:truncate">{proposal.title}</h1>
                     <p className="text-muted-foreground text-xs">
-                        From {proposal.sender?.name} ({proposal.sender?.email})
+                        From {proposal.sender?.name}
+                        <span className="max-sm:hidden"> ({proposal.sender?.email})</span>
                         {proposal.office && <span title={proposal.office.name}> · {proposal.office.code}</span>}
                         {proposal.budget !== null && <> · Budget {formatPeso(proposal.budget)}</>}
                         {proposal.revision > 1 && <> · Revision {proposal.revision}</>}
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="text-right">
+                <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+                    <div className="sm:text-right">
                         <p className="text-xl leading-none font-semibold tabular-nums">
                             {formatScore(summary.total)}
                             <span className="text-muted-foreground text-sm font-normal"> / {formatScore(summary.maxTotal)}</span>
@@ -352,7 +353,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                     </div>
                     <RatingBadge rating={summary.scoredCount > 0 ? summary.rating.value : null} />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
                     <Button variant="outline" size="sm" asChild>
                         <Link to={`/proposals/${proposal.id}/results`}>
                             <FileText className="size-4" /> Results
@@ -404,8 +405,11 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 </div>
             </div>
 
-            <div className="grid flex-1 gap-4 p-4 xl:grid-cols-2">
-                <section className="flex min-h-[60vh] flex-col xl:sticky xl:top-[10.5rem] xl:h-[calc(100vh-11.5rem)]" aria-label="Proposal document">
+            <div className="grid flex-1 grid-cols-1 gap-4 p-3 sm:p-4 xl:grid-cols-2">
+                <section
+                    className="flex min-h-[60vh] min-w-0 flex-col xl:sticky xl:top-[10.5rem] xl:h-[calc(100vh-11.5rem)]"
+                    aria-label="Proposal document"
+                >
                     <DocumentPanel
                         url={apiUrl(`/proposals/${proposal.id}/file`)}
                         mimeType={proposal.mime_type}

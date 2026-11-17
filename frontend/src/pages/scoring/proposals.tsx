@@ -279,7 +279,7 @@ function StageSection({
                     {
                         <>
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[46rem] table-fixed border-collapse text-sm">
+                                <table className="stage-table w-full min-w-[46rem] table-fixed border-collapse text-sm">
                                     <colgroup>
                                         {canDistribute && <col className="w-12" />}
                                         <col />
@@ -310,7 +310,7 @@ function StageSection({
                                                 onClick={() => onOpen(p)}
                                             >
                                                 {canDistribute && (
-                                                    <td className="py-3 pl-5" onClick={(e) => e.stopPropagation()}>
+                                                    <td className="stage-select py-3 pl-5" onClick={(e) => e.stopPropagation()}>
                                                         <Checkbox
                                                             aria-label={`Select ${p.title}`}
                                                             checked={isSelected(p)}
@@ -319,7 +319,7 @@ function StageSection({
                                                         />
                                                     </td>
                                                 )}
-                                                <td className={cn('py-3 pr-4', !canDistribute && 'pl-5')}>
+                                                <td className={cn('stage-title py-3 pr-4', !canDistribute && 'pl-5')}>
                                                     <p className="truncate font-medium" title={p.title}>
                                                         {p.title}
                                                         {p.revision > 1 && (
@@ -340,13 +340,13 @@ function StageSection({
                                                         </p>
                                                     )}
                                                 </td>
-                                                <td className="py-3 pr-4">
+                                                <td className="stage-progress py-3 pr-4">
                                                     <ProgressCell proposal={p} leafCount={leafCount} />
                                                 </td>
-                                                <td className="text-muted-foreground py-3 pr-4 text-xs">
+                                                <td className="stage-updated text-muted-foreground py-3 pr-4 text-xs">
                                                     {formatDate(p.updated_at ?? p.created_at, true)}
                                                 </td>
-                                                <td className="py-3 pr-5 text-right">
+                                                <td className="stage-action py-3 pr-5 text-right">
                                                     <Button
                                                         size="sm"
                                                         variant={stage === 'pending' ? 'default' : 'outline'}

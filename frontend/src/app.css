@@ -200,9 +200,119 @@
         @apply bg-muted/40;
     }
 
+    /*
+     * Tables that do not fit: instead of scrolling sideways, every row becomes a card. lib/responsive-tables.ts
+     * measures each table against its own box (phones, tablets with the sidebar open, narrow panels) and sets
+     * data-layout="cards" only when it would overflow, so a table that fits stays a table. On cards the first cell
+     * (the name or title) leads; the others show their column name (data-label) next to the value; the last cell
+     * (actions) gets a row of its own.
+     */
+    .data-table[data-layout='cards'],
+    .data-table[data-layout='cards'] tbody,
+    .data-table[data-layout='cards'] tfoot {
+        display: block;
+    }
+    .data-table[data-layout='cards'] thead {
+        display: none;
+    }
+    .data-table[data-layout='cards'] tbody tr,
+    .data-table[data-layout='cards'] tfoot tr {
+        @apply flex flex-col gap-1.5 border-b px-4 py-3.5;
+    }
+    .data-table[data-layout='cards'] tbody td,
+    .data-table[data-layout='cards'] tfoot td {
+        @apply flex min-w-0 items-center justify-between gap-3 text-right;
+        padding: 0 !important;
+        white-space: normal;
+    }
+    .data-table[data-layout='cards'] tbody td::before,
+    .data-table[data-layout='cards'] tfoot td::before {
+        @apply text-muted-foreground shrink-0 text-left text-[11px] font-semibold tracking-wider uppercase;
+        content: attr(data-label);
+    }
+    .data-table[data-layout='cards'] tbody td:first-child {
+        @apply block text-left text-[0.9375rem];
+    }
+    .data-table[data-layout='cards'] tbody td:last-child:not(:first-child) {
+        @apply mt-1 flex-wrap justify-end border-t;
+        padding-top: 0.625rem !important;
+    }
+    .data-table[data-layout='cards'] tbody td:first-child::before,
+    .data-table[data-layout='cards'] tbody td:last-child:not(:first-child)::before,
+    .data-table[data-layout='cards'] tbody td[data-label='']::before,
+    .data-table[data-layout='cards'] tbody td[colspan]::before {
+        content: none;
+    }
+    .data-table[data-layout='cards'] tbody td[colspan] {
+        @apply block text-center;
+    }
+    .data-table[data-layout='cards'] tbody td:empty {
+        display: none;
+    }
+    /* Inputs and selects inside a card cell share the line with the label instead of overflowing it. */
+    .data-table[data-layout='cards'] tbody td > select,
+    .data-table[data-layout='cards'] tbody td > .native-select {
+        @apply max-w-[60%];
+    }
+
+    /* The scorer's proposal board (scoring/proposals): checkbox, title, progress, date and button as a small card. */
+    .stage-table[data-layout='cards'] {
+        display: block;
+        min-width: 0 !important;
+    }
+    .stage-table[data-layout='cards'] colgroup,
+    .stage-table[data-layout='cards'] thead {
+        display: none;
+    }
+    .stage-table[data-layout='cards'] tbody {
+        display: block;
+    }
+    .stage-table[data-layout='cards'] tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            'title title'
+            'progress action'
+            'updated action';
+        @apply gap-x-3 gap-y-1 px-4 py-3.5;
+    }
+    .stage-table[data-layout='cards'] tbody tr:has(> td.stage-select) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            'select title title'
+            'select progress action'
+            'select updated action';
+    }
+    .stage-table[data-layout='cards'] tbody td {
+        display: block;
+        min-width: 0;
+        padding: 0 !important;
+    }
+    .stage-table[data-layout='cards'] td.stage-select {
+        grid-area: select;
+        @apply pt-0.5;
+    }
+    .stage-table[data-layout='cards'] td.stage-title {
+        grid-area: title;
+    }
+    .stage-table[data-layout='cards'] td.stage-progress {
+        grid-area: progress;
+    }
+    .stage-table[data-layout='cards'] td.stage-updated {
+        grid-area: updated;
+    }
+    .stage-table[data-layout='cards'] td.stage-action {
+        grid-area: action;
+        @apply self-center;
+    }
+
     /* Native <select> styled like the text inputs. */
     .native-select {
         @apply border-input bg-background text-foreground h-9 cursor-pointer appearance-none rounded-md border pr-8 pl-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none;
+        /* A long option text must not widen the page on a phone: the select shrinks to its box and clips the text. */
+        min-width: 0;
+        max-width: 100%;
+        text-overflow: ellipsis;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
         background-position: right 0.6rem center;
         background-repeat: no-repeat;
