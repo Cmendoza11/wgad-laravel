@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
@@ -28,6 +29,7 @@ export default function Offices() {
     const { data, error, reload } = useApi<{ offices: Office[] }>('/admin/offices');
     const { success } = useFlash();
     const { run, pending } = useAction();
+    const confirm = useConfirm();
     const [editing, setEditing] = useState<Office | 'new' | null>(null);
     const form = useForm<OfficeForm>(blank);
     const refresh = () => reload({ silent: true });
@@ -38,8 +40,17 @@ export default function Offices() {
         setEditing(office);
     };
 
-    const save: FormEventHandler = (e) => {
+    const save: FormEventHandler = async (e) => {
         e.preventDefault();
+        const isNew = editing === 'new';
+        const ok = await confirm({
+            title: isNew ? `Add ${form.data.name || 'this unit'}?` : `Save changes to ${form.data.name || 'this unit'}?`,
+            description: isNew
+                ? 'Proponents will be able to pick it when they register and when they file a proposal.'
+                : 'The new name and code show everywhere this unit is used, including earlier proposals.',
+            confirmLabel: isNew ? 'Add unit' : 'Save changes',
+        });
+        if (!ok) return;
         const onSuccess = (res: AxiosResponse<{ message: string }>) => {
             success(res.data.message);
             setEditing(null);
@@ -49,14 +60,28 @@ export default function Offices() {
         else if (editing) form.put(`/admin/offices/${editing.id}`, { onSuccess });
     };
 
-    const toggle = (office: Office) => {
+    const toggle = async (office: Office) => {
         const action = office.is_active ? 'Deactivate' : 'Activate';
-        if (office.is_active && !window.confirm(`${action} ${office.name}? It will no longer be offered on forms; existing records keep it.`)) return;
+        const ok = await confirm({
+            title: `${action} ${office.name}?`,
+            description: office.is_active
+                ? 'It will no longer be offered on forms; existing accounts and proposals keep it.'
+                : 'It will be offered again when proponents register and file proposals.',
+            confirmLabel: action,
+            tone: office.is_active ? 'destructive' : 'default',
+        });
+        if (!ok) return;
         run(() => api.put(`/admin/offices/${office.id}`, { name: office.name, code: office.code, is_active: !office.is_active }), refresh);
     };
 
-    const remove = (office: Office) => {
-        if (!window.confirm(`Delete ${office.name}? This cannot be undone.`)) return;
+    const remove = async (office: Office) => {
+        const ok = await confirm({
+            title: `Delete ${office.name}?`,
+            description: 'It is moved to the Recycle Bin, where it can be restored.',
+            confirmLabel: 'Delete',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         run(() => api.delete(`/admin/offices/${office.id}`), refresh);
     };
 

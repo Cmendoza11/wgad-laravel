@@ -8,6 +8,7 @@ import {
     CheckCircle2,
     ClipboardCheck,
     FileText,
+    FolderArchive,
     Inbox,
     LayoutGrid,
     ListChecks,
@@ -24,12 +25,12 @@ import AppLogo from './app-logo';
 const navByRole: Record<Role, NavGroup[]> = {
     admin: [
         { title: 'Overview', items: [{ title: 'Dashboard', url: '/admin', icon: LayoutGrid }] },
+        // Administrators monitor and manage the evaluation; the scoring itself belongs to the scorers.
         {
-            title: 'Evaluation',
+            title: 'Monitoring',
             items: [
                 { title: 'Proposals', url: '/admin/proposals', icon: FileText },
-                { title: 'To score', url: '/scoring', icon: ClipboardCheck },
-                { title: 'Scored proposals', url: '/scoring/history', icon: CheckCircle2 },
+                { title: 'File Manager', url: '/admin/files', icon: FolderArchive },
             ],
         },
         {

@@ -12,6 +12,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
@@ -67,9 +68,16 @@ export default function SenderDashboard() {
 function Dashboard({ proposals, stats, offices, defaultOfficeId, maxUploadKb, onChange }: SenderData & { onChange: () => void }) {
     const [revising, setRevising] = useState<Proposal | null>(null);
     const { run, pending } = useAction();
+    const confirm = useConfirm();
 
-    const withdraw = (p: Proposal) => {
-        if (!window.confirm(`Withdraw "${p.title}"? It will be removed from the GAD office's queue.`)) return;
+    const withdraw = async (p: Proposal) => {
+        const ok = await confirm({
+            title: `Withdraw "${p.title}"?`,
+            description: "It is removed from the GAD office's queue. You can submit it again later as a new proposal.",
+            confirmLabel: 'Withdraw',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         run(() => api.delete(`/sender/proposals/${p.id}`), onChange);
     };
 
@@ -94,7 +102,7 @@ function Dashboard({ proposals, stats, offices, defaultOfficeId, maxUploadKb, on
                 description="Submit project proposals for GAD evaluation, follow their progress and download your results."
             />
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 {tiles.map((t) => (
                     <StatCard key={t.label} {...t} />
                 ))}
@@ -163,6 +171,7 @@ function SubmitForm({
     onSubmitted: () => void;
 }) {
     const { success } = useFlash();
+    const confirm = useConfirm();
     const { aiLocal, aiProvider } = useAppInfo();
     const initialOffice = offices.some((o) => o.id === defaultOfficeId) ? String(defaultOfficeId) : '';
     const { data, setData, post, processing, errors, reset, progress } = useForm<{
@@ -229,8 +238,15 @@ function SubmitForm({
         }
     };
 
-    const submit: FormEventHandler = (e) => {
+    const submit: FormEventHandler = async (e) => {
         e.preventDefault();
+        const office = offices.find((o) => String(o.id) === data.office_id);
+        const ok = await confirm({
+            title: `Submit "${data.title || 'this proposal'}" to the GAD office?`,
+            description: `It is filed under ${office?.name ?? 'the selected college/office'} with a proposed budget of PHP ${data.budget || '0'}. Check the details: once a scorer accepts it, you can no longer withdraw it.`,
+            confirmLabel: 'Submit proposal',
+        });
+        if (!ok) return;
         post<{ message: string }>('/sender/proposals', {
             forceFormData: true,
             onSuccess: (res) => {
@@ -570,14 +586,21 @@ function ReviseDialog({
 
 function ReviseForm({ proposal, maxUploadKb, onSubmitted }: { proposal: Proposal; maxUploadKb: number; onSubmitted: () => void }) {
     const { success } = useFlash();
+    const confirm = useConfirm();
     const { data, setData, post, processing, errors, progress } = useForm<{ title: string; budget: string; file: File | null }>({
         title: proposal.title,
         budget: proposal.budget !== null ? String(proposal.budget) : '',
         file: null,
     });
 
-    const submit: FormEventHandler = (e) => {
+    const submit: FormEventHandler = async (e) => {
         e.preventDefault();
+        const ok = await confirm({
+            title: `Submit a revised version of "${proposal.title}"?`,
+            description: 'The GAD office evaluates the new document again. The earlier version and its result stay in your revision history.',
+            confirmLabel: 'Submit revision',
+        });
+        if (!ok) return;
         post<{ message: string }>(`/sender/proposals/${proposal.id}/revisions`, {
             forceFormData: true,
             onSuccess: (res) => {

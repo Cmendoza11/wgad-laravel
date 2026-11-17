@@ -6,6 +6,7 @@ import { Navigate, Route, Routes } from 'react-router';
 // Every page is its own chunk, so the first load only downloads the page being opened.
 const AdminAuditLogs = lazy(() => import('@/pages/admin/audit-logs'));
 const AdminDashboard = lazy(() => import('@/pages/admin/dashboard'));
+const AdminFiles = lazy(() => import('@/pages/admin/files'));
 const AdminOffices = lazy(() => import('@/pages/admin/offices'));
 const AdminProposals = lazy(() => import('@/pages/admin/proposals'));
 const AdminQuestions = lazy(() => import('@/pages/admin/questions'));
@@ -104,7 +105,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoringIndex />
                         </RequireAuth>
                     }
@@ -112,7 +113,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/history"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoringHistory />
                         </RequireAuth>
                     }
@@ -120,7 +121,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/proposals"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScorerProposals />
                         </RequireAuth>
                     }
@@ -128,7 +129,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/team"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <TeamReview />
                         </RequireAuth>
                     }
@@ -136,7 +137,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/deleted"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <RecentlyDeleted />
                         </RequireAuth>
                     }
@@ -144,7 +145,7 @@ export function AppRoutes() {
                 <Route
                     path="/scoring/:id"
                     element={
-                        <RequireAuth roles={['scorer', 'admin']}>
+                        <RequireAuth roles={['scorer']}>
                             <ScoreProposal />
                         </RequireAuth>
                     }
@@ -163,6 +164,14 @@ export function AppRoutes() {
                     element={
                         <RequireAuth roles={['admin']}>
                             <AdminDashboard />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/admin/files"
+                    element={
+                        <RequireAuth roles={['admin']}>
+                            <AdminFiles />
                         </RequireAuth>
                     }
                 />

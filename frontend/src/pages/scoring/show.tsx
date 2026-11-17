@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
@@ -115,6 +116,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
     const { proposal, questions, scores, summary, ai, sections, canScore, canReturn, canSubmitToMain, delegation } = data;
     const navigate = useNavigate();
     const flash = useFlash();
+    const confirm = useConfirm();
 
     const [comments, setComments] = useState<Record<number, string>>(() =>
         Object.fromEntries(Object.entries(scores).map(([qid, s]) => [qid, s.comment ?? ''])),
@@ -201,15 +203,29 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
             api.put<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}`, { score, comment: comments[question.id] ?? '' }),
         );
 
-    const accept = (question: ScoringQuestion) =>
-        itemRequest(question, () => api.post<ScoringState>(`/scoring/${proposal.id}/ai/accept/${question.id}`));
+    const accept = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Use the WGAD Assistant's score for item ${question.item_code}?`,
+            description: 'Its suggested score and reason become your score and comment for this item. You can still change them.',
+            confirmLabel: 'Use suggestion',
+        });
+        if (ok) itemRequest(question, () => api.post<ScoringState>(`/scoring/${proposal.id}/ai/accept/${question.id}`));
+    };
 
-    const reset = (question: ScoringQuestion) =>
+    const reset = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Clear your score for item ${question.item_code}?`,
+            description: 'Your score and comment for this item are discarded.',
+            confirmLabel: 'Clear',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         itemRequest(
             question,
             () => api.post<ScoringState>(`/scoring/${proposal.id}/scores/${question.id}/reset`),
             () => setComments((c) => ({ ...c, [question.id]: '' })),
         );
+    };
 
     const saveComment = (question: ScoringQuestion) => {
         const current = scores[question.id];
@@ -233,11 +249,39 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
         });
     };
 
-    const runAi = (target: 'all' | 'unscored') => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target }));
-    const rerunItem = (question: ScoringQuestion) =>
-        aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target: 'question', question_id: question.id }));
+    const runAi = async (target: 'all' | 'unscored') => {
+        const ok = await confirm({
+            title: target === 'all' ? 'Ask the WGAD Assistant to score every item?' : 'Ask the WGAD Assistant to score the remaining items?',
+            description:
+                'The proposal text is sent to the AI provider. Its suggestions are recommendations only: your own scores are kept until you accept a suggestion.',
+            confirmLabel: 'Use WGAD Assistant',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target }));
+    };
+    const rerunItem = async (question: ScoringQuestion) => {
+        const ok = await confirm({
+            title: `Ask the WGAD Assistant again for item ${question.item_code}?`,
+            description: 'Its previous suggestion for this item is replaced. Your own score is kept.',
+            confirmLabel: 'Ask again',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/run`, { target: 'question', question_id: question.id }));
+    };
+    const acceptAll = async () => {
+        const ok = await confirm({
+            title: 'Use every WGAD Assistant suggestion?',
+            description: 'Items you have not scored yet take the suggested score and reason. Items you already scored keep your score.',
+            confirmLabel: 'Use suggestions',
+        });
+        if (ok) aiRequest(() => api.post(`/scoring/${proposal.id}/ai/accept-all`));
+    };
 
-    const finalize = () =>
+    const finalize = async () => {
+        const ok = await confirm({
+            title: `Return "${proposal.title}" to the proponent?`,
+            description: 'The scores become final: the proponent gets their document with the GAD comment, and the GAD Score Form is saved.',
+            confirmLabel: 'Return to proponent',
+        });
+        if (!ok) return;
         enqueue(() =>
             finalizeForm.post<{ message: string }>(`/scoring/${proposal.id}/finalize`, {
                 onSuccess: (res) => {
@@ -247,8 +291,15 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 },
             }),
         );
+    };
 
     const submitToMain = async () => {
+        const ok = await confirm({
+            title: 'Submit your scores to the main scorer?',
+            description: 'The main scorer reviews them and returns the proposal to the proponent. You can no longer change the scores.',
+            confirmLabel: 'Submit',
+        });
+        if (!ok) return;
         setSubmitting(true);
         try {
             const res = await api.post<{ message: string }>(`/scoring/${proposal.id}/submit-to-main`);
@@ -279,18 +330,19 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
         >
             <Head title={`Score: ${proposal.title}`} />
 
-            <div className="bg-background/95 sticky top-14 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 backdrop-blur">
-                <div className="min-w-0 flex-1">
-                    <h1 className="truncate text-base font-semibold">{proposal.title}</h1>
+            <div className="bg-background/95 z-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-3 py-3 backdrop-blur sm:sticky sm:top-14 sm:px-4">
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                    <h1 className="text-base font-semibold sm:truncate">{proposal.title}</h1>
                     <p className="text-muted-foreground text-xs">
-                        From {proposal.sender?.name} ({proposal.sender?.email})
+                        From {proposal.sender?.name}
+                        <span className="max-sm:hidden"> ({proposal.sender?.email})</span>
                         {proposal.office && <span title={proposal.office.name}> · {proposal.office.code}</span>}
                         {proposal.budget !== null && <> · Budget {formatPeso(proposal.budget)}</>}
                         {proposal.revision > 1 && <> · Revision {proposal.revision}</>}
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="text-right">
+                <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+                    <div className="sm:text-right">
                         <p className="text-xl leading-none font-semibold tabular-nums">
                             {formatScore(summary.total)}
                             <span className="text-muted-foreground text-sm font-normal"> / {formatScore(summary.maxTotal)}</span>
@@ -301,7 +353,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                     </div>
                     <RatingBadge rating={summary.scoredCount > 0 ? summary.rating.value : null} />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
                     <Button variant="outline" size="sm" asChild>
                         <Link to={`/proposals/${proposal.id}/results`}>
                             <FileText className="size-4" /> Results
@@ -353,8 +405,11 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                 </div>
             </div>
 
-            <div className="grid flex-1 gap-4 p-4 xl:grid-cols-2">
-                <section className="flex min-h-[60vh] flex-col xl:sticky xl:top-[10.5rem] xl:h-[calc(100vh-11.5rem)]" aria-label="Proposal document">
+            <div className="grid flex-1 grid-cols-1 gap-4 p-3 sm:p-4 xl:grid-cols-2">
+                <section
+                    className="flex min-h-[60vh] min-w-0 flex-col xl:sticky xl:top-[10.5rem] xl:h-[calc(100vh-11.5rem)]"
+                    aria-label="Proposal document"
+                >
                     <DocumentPanel
                         url={apiUrl(`/proposals/${proposal.id}/file`)}
                         mimeType={proposal.mime_type}
@@ -406,7 +461,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                         unscored={aiUnscored}
                         awaitingReview={awaitingReview}
                         onRun={runAi}
-                        onAcceptAll={() => aiRequest(() => api.post(`/scoring/${proposal.id}/ai/accept-all`))}
+                        onAcceptAll={acceptAll}
                     />
 
                     <CriteriaOverview leaves={leaves} ai={ai} scores={scores} />

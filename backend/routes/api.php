@@ -81,7 +81,9 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         Route::delete('proposals/{proposal}', [SenderProposalController::class, 'destroy'])->name('proposals.destroy');
     });
 
-    Route::middleware('role:scorer,admin')->prefix('scoring')->name('scoring.')->group(function () {
+    // Scoring is the scorers' work only. Administrators monitor and manage (admin/proposals: list, results, files,
+    // assign a scorer, export), but never score, accept, reject or pass on proposals themselves.
+    Route::middleware('role:scorer')->prefix('scoring')->name('scoring.')->group(function () {
         Route::get('/', [ScoringController::class, 'index'])->name('index');
         // Before {proposal}, so "deleted" is not read as a proposal id.
         Route::get('proposals', [ProposalInboxController::class, 'index'])->name('proposals.index');
@@ -134,6 +136,10 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
 
         Route::get('audit-logs', [Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
+
+        // File Manager: every proposal file by year → college/office → proposal → version (read and download only).
+        Route::get('files', [Admin\FileManagerController::class, 'index'])->name('files.index');
+        Route::get('files/archive', [Admin\FileManagerController::class, 'archive'])->middleware('throttle:exports')->name('files.archive');
 
         Route::get('recycle-bin', [Admin\RecycleBinController::class, 'index'])->name('recycle-bin.index');
         Route::post('recycle-bin/{record}/restore', [Admin\RecycleBinController::class, 'restore'])->name('recycle-bin.restore');

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useUser } from '@/contexts/auth';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
@@ -33,6 +34,7 @@ interface TeamData {
 export default function TeamReview() {
     const user = useUser();
     const flash = useFlash();
+    const confirm = useConfirm();
     const [params, setParams] = useSearchParams();
     const query = params.toString();
     const { data, error, reload } = useApi<TeamData>(`/scoring/team${query ? `?${query}` : ''}`);
@@ -46,6 +48,12 @@ export default function TeamReview() {
     };
 
     const takeBack = async (p: Proposal) => {
+        const ok = await confirm({
+            title: `Take "${p.title}" back?`,
+            description: `It returns to you from ${p.helper?.name ?? 'the helper'}, with the scores saved so far.`,
+            confirmLabel: 'Take back',
+        });
+        if (!ok) return;
         setTakingBack(p.id);
         try {
             const res = await api.post<{ message: string }>('/scoring/proposals/transfer', { proposal_ids: [p.id], scorer_id: user.id });
@@ -242,6 +250,7 @@ function ProposalTitle({ proposal: p }: { proposal: Proposal }) {
  */
 function SendBackDialog({ proposal, onClose, onDone }: { proposal: Proposal | null; onClose: () => void; onDone: () => void }) {
     const flash = useFlash();
+    const confirm = useConfirm();
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
@@ -255,6 +264,12 @@ function SendBackDialog({ proposal, onClose, onDone }: { proposal: Proposal | nu
 
     const submit = async () => {
         if (!proposal?.helper) return;
+        const ok = await confirm({
+            title: `Send "${proposal.title}" back to ${proposal.helper.name}?`,
+            description: `${proposal.helper.name} is notified with your note and can change the scores again.`,
+            confirmLabel: 'Send back',
+        });
+        if (!ok) return;
         setBusy(true);
         setErrors({});
         try {

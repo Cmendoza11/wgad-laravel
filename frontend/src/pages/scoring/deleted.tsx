@@ -6,6 +6,7 @@ import { Pagination } from '@/components/pagination';
 import { RatingBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/contexts/auth';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
@@ -23,11 +24,18 @@ type DeletedProposal = Proposal & { deleted_at: string };
 export default function RecentlyDeleted() {
     const user = useUser();
     const flash = useFlash();
+    const confirm = useConfirm();
     const { filters, query, setFilter, setPage } = useFilters<{ search?: string; page?: string }>();
     const { data, error, reload } = useApi<{ proposals: Paginated<DeletedProposal> }>(`/scoring/deleted${query ? `?${query}` : ''}`);
     const [restoring, setRestoring] = useState<number | null>(null);
 
     const restore = async (p: DeletedProposal) => {
+        const ok = await confirm({
+            title: `Restore "${p.title}"?`,
+            description: 'It goes back to your lists with its scores, exactly as it was before it was deleted.',
+            confirmLabel: 'Restore',
+        });
+        if (!ok) return;
         setRestoring(p.id);
         try {
             const res = await api.post<{ message: string }>(`/scoring/deleted/${p.id}/restore`);

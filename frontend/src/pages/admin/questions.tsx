@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
 import { useAction } from '@/hooks/use-action';
 import { useApi } from '@/hooks/use-api';
@@ -28,6 +29,7 @@ export default function Questions() {
     const { success } = useFlash();
     const { run, pending: syncing } = useAction();
     const form = useForm({ question_text: '', max_score: '' });
+    const confirm = useConfirm();
 
     const visible = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -42,8 +44,14 @@ export default function Questions() {
         setEditing(q);
     };
 
-    const save = () => {
+    const save = async () => {
         if (!editing) return;
+        const ok = await confirm({
+            title: `Save checklist item ${editing.item_code}?`,
+            description: 'Scorers see the new wording and maximum score on every proposal from now on. Scores already saved are kept.',
+            confirmLabel: 'Save item',
+        });
+        if (!ok) return;
         form.put<{ message: string }>(`/admin/questions/${editing.id}`, {
             onSuccess: (res) => {
                 success(res.data.message);
@@ -53,8 +61,14 @@ export default function Questions() {
         });
     };
 
-    const sync = () => {
-        if (!window.confirm('Reload every item from the Excel template? Edits made here will be overwritten. Saved scores are kept.')) return;
+    const sync = async () => {
+        const ok = await confirm({
+            title: 'Reload the checklist from the Excel template?',
+            description: 'Every item is read again from the template, so edits made here are overwritten. Saved scores are kept.',
+            confirmLabel: 'Reload checklist',
+            tone: 'destructive',
+        });
+        if (!ok) return;
         run(
             () => api.post('/admin/questions/sync'),
             () => reload({ silent: true }),

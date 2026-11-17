@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth, useUser } from '@/contexts/auth';
+import { useConfirm } from '@/contexts/confirm';
 import { useForm } from '@/hooks/use-form';
 import { useOffices } from '@/hooks/use-offices';
 import AppLayout from '@/layouts/app-layout';
@@ -34,8 +35,19 @@ export default function Profile() {
         office_id: user.office_id ? String(user.office_id) : '',
     });
 
-    const submit: FormEventHandler = (e) => {
+    const confirm = useConfirm();
+
+    const submit: FormEventHandler = async (e) => {
         e.preventDefault();
+        const ok = await confirm({
+            title: 'Save your profile?',
+            description:
+                data.email !== user.email
+                    ? `Your sign-in e-mail changes to ${data.email}. Use it the next time you sign in.`
+                    : 'Your name and college/office are updated everywhere they are shown.',
+            confirmLabel: 'Save profile',
+        });
+        if (!ok) return;
 
         patch<{ user: User }>('/settings/profile', { onSuccess: (res) => setUser(res.data.user) });
     };
