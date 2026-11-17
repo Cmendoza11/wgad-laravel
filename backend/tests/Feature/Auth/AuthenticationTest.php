@@ -113,6 +113,28 @@ class AuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_a_lockout_holds_only_that_email_so_another_account_can_sign_in_from_the_same_address()
+    {
+        $locked = User::factory()->create(['email' => 'locked@example.test']);
+        $other = User::factory()->create(['email' => 'other@example.test']);
+
+        foreach (range(1, 3) as $i) {
+            $this->postJson('/api/login', ['email' => $locked->email, 'password' => 'wrong']);
+        }
+        $this->postJson('/api/login', ['email' => $locked->email, 'password' => 'password'])->assertTooManyRequests();
+
+        // A different e-mail from the same browser still gets its own attempts and signs in.
+        $this->postJson('/api/login', ['email' => $other->email, 'password' => 'wrong'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'Invalid email or password. 2 attempts left.');
+        $this->postJson('/api/login', ['email' => $other->email, 'password' => 'password'])->assertOk();
+        $this->assertAuthenticatedAs($other);
+
+        // The same e-mail typed differently is still the locked account.
+        $this->postJson('/api/logout');
+        $this->postJson('/api/login', ['email' => ' LOCKED@example.test ', 'password' => 'password'])->assertTooManyRequests();
+    }
+
     public function test_after_a_lockout_the_account_gets_three_fresh_attempts()
     {
         $user = User::factory()->create();
