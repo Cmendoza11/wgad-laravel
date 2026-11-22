@@ -104,11 +104,15 @@ class ProposalGrader
         $rows = [];
         foreach ($questions as $q) {
             if ($q->excel_row) {
+                $score = $summary['itemScores'][$q->id] ?? null;
+                // The scorer's own comment is kept as written. Without one, the AI's recommendation is only worth
+                // printing where points were lost, and only as one short line: several items share one comment cell.
+                $lostPoints = $score === null || $score < (float) $q->max_score - 0.001;
                 $rows[$q->excel_row] = [
                     'code' => $q->item_code,
-                    'score' => $summary['itemScores'][$q->id] ?? null,
+                    'score' => $score,
                     'max' => $q->max_score,
-                    'comment' => ($saved[$q->id]['comment'] ?? null) ?: self::excerpt($fallbackComments[$q->id] ?? ''),
+                    'comment' => ($saved[$q->id]['comment'] ?? null) ?: ($lostPoints ? self::brief($fallbackComments[$q->id] ?? '') : ''),
                     'parent_row' => $q->parent_code !== null ? ($rowByCode[$q->parent_code] ?? null) : null,
                 ];
             }
@@ -214,24 +218,45 @@ class ProposalGrader
         }
     }
 
+    /** The longest an AI recommendation may be in the form's comment column. */
+    public const BRIEF_COMMENT_CHARS = 100;
+
     /**
-     * A comment short enough for the form's comment column: whole sentences up to about 240 characters.
+     * An AI recommendation cut down to its main point for the printed form: the first sentence, and if that is still
+     * long, up to the last clause break (comma, semicolon, colon, dash) outside brackets, or else at a word with "…".
+     * The full recommendation stays on the scoring page and the results page.
      */
-    private static function excerpt(string $text): string
+    public static function brief(string $text): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
-        if (mb_strlen($text) <= 240) {
-            return $text;
+        if ($text === '') {
+            return '';
         }
 
-        $excerpt = '';
-        foreach (preg_split('/(?<=[.!?])\s+/u', $text) ?: [] as $sentence) {
-            if ($excerpt !== '' && mb_strlen($excerpt.' '.$sentence) > 240) {
-                break;
+        $sentence = trim(preg_split('/(?<=[.!?])\s+/u', $text)[0] ?? $text);
+        if (mb_strlen($sentence) > self::BRIEF_COMMENT_CHARS) {
+            $cut = mb_substr($sentence, 0, self::BRIEF_COMMENT_CHARS);
+            // The cut ends on a whole word when the next character is a space.
+            $wholeWord = mb_substr($sentence, self::BRIEF_COMMENT_CHARS, 1) === ' ';
+            // Never inside brackets: "(such as stereotypes" would print an unclosed bracket.
+            $open = mb_strrpos($cut, '(');
+            if ($open !== false && mb_strrpos($cut, ')') < $open) {
+                $cut = rtrim(mb_substr($cut, 0, $open));
+                $wholeWord = true;
             }
-            $excerpt = trim($excerpt.' '.$sentence);
+            $break = 0;
+            foreach ([', ', '; ', ': ', ' – ', ' — '] as $separator) {
+                $position = mb_strrpos($cut, $separator);
+                if ($position !== false && $position > $break) {
+                    $break = $position;
+                }
+            }
+
+            $sentence = $break >= self::BRIEF_COMMENT_CHARS / 2
+                ? rtrim(mb_substr($sentence, 0, $break), ' ,;:–—').'.'
+                : rtrim($wholeWord ? $cut : mb_substr($cut, 0, (int) mb_strrpos($cut, ' ')), ' ,;:–—').'…';
         }
 
-        return mb_strlen($excerpt) > 240 ? Str::limit($excerpt, 237) : $excerpt;
+        return Str::ucfirst($sentence);
     }
 }
