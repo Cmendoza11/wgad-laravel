@@ -108,7 +108,24 @@ Local `.env` intentionally has `APP_ENV=local`, `APP_DEBUG=true`, `SESSION_ENCRY
 ## Logging and monitoring (A09)
 
 `backend/app/Support/Audit.php` writes `audit_logs` (user, action, proposal, details capped at 4000 chars, IP,
-user agent). Admin view: `Admin/AuditLogController`. Never put passwords, tokens or proposal text in `details`.
+user agent, request_id). Admin view: `Admin/AuditLogController` (filter by request, CSV export with formula cells
+neutralised via `App\Support\Csv`, export audited as `audit_logs_exported`). Never put passwords, tokens or proposal
+text in `details`.
+
+Request tracing: `App\Http\Middleware\AssignRequestId` (prepended globally) generates a UUID per request (a client's
+`X-Request-Id` is never trusted), puts it in Laravel `Context` (so audit entries, error logs, server log lines and
+queued jobs carry it) and returns it as `X-Request-Id` (exposed in `config/cors.php`). The SPA shows its first 8
+characters as the "Reference" on any 5xx (`frontend/src/lib/api.ts`).
+
+Error logs: `App\Support\ErrorRecorder` is registered with `$exceptions->report()` in `bootstrap/app.php`, so only
+reportable errors (unhandled 500s, failed jobs) are saved to `error_logs`; 4xx never are. It stores the exception,
+masked message (`password=`, `token:`, `api_key=`, `Bearer …` → `[hidden]`), SQL with placeholders only for
+`QueryException` (no bound values), URL without query string, route, user, IP, request_id, and a 25-frame trace
+without arguments. Request bodies are never stored. Repeats of an open error are one row with `occurrences`. A failure
+to record never changes the response (recursion guard + try/catch). Admin page `Admin/ErrorLogController`
+(`role:admin`): list, detail with the same request's audit entries, resolve/reopen audited as `error_resolved` /
+`error_reopened`. Pruned daily (`model:prune` in `routes/console.php`): resolved after 90 days, quiet for 180 days.
+Tests: `tests/Feature/ErrorLogTest.php`, `tests/Feature/AuditTrailTest.php`.
 
 ## Third parties and data privacy (A08 / RA 10173)
 

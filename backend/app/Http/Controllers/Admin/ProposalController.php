@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Gad\ProposalStatistics;
 use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
+use App\Support\Csv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -65,7 +66,7 @@ class ProposalController extends Controller
             ], ',', '"', '');
 
             $query->lazyById(200)->each(function (Proposal $p) use ($out) {
-                fputcsv($out, array_map(self::csvCell(...), [
+                fputcsv($out, array_map(Csv::cell(...), [
                     $p->id,
                     $p->title,
                     $p->sender?->name,
@@ -163,15 +164,5 @@ class ProposalController extends Controller
                 ->where('title', 'like', "%{$s}%")
                 ->orWhereHas('sender', fn ($q) => $q->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%"))))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s));
-    }
-
-    /**
-     * Spreadsheet apps run cells that start with =, +, - or @ as formulas; prefix them so they stay text.
-     */
-    private static function csvCell(mixed $value): string
-    {
-        $text = (string) ($value ?? '');
-
-        return preg_match('/^[=+\-@\t\r]/', $text) === 1 ? "'".$text : $text;
     }
 }

@@ -4,6 +4,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { useUser } from '@/contexts/auth';
 import { type NavGroup, type Role } from '@/types';
 import {
+    Bug,
     Building2,
     CheckCircle2,
     ClipboardCheck,
@@ -45,6 +46,7 @@ const navByRole: Record<Role, NavGroup[]> = {
             title: 'System',
             items: [
                 { title: 'Audit Logs', url: '/admin/audit-logs', icon: ScrollText },
+                { title: 'Error Logs', url: '/admin/error-logs', icon: Bug },
                 { title: 'Recycle Bin', url: '/admin/recycle-bin', icon: Trash2 },
                 { title: 'Settings', url: '/admin/settings', icon: Settings2 },
             ],

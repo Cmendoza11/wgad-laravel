@@ -1,11 +1,13 @@
 <?php
 
 use App\Exceptions\ApiExceptionHandler;
+use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\Audit;
+use App\Support\ErrorRecorder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -32,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // First of all: an ID for tracing this request through audit entries, error logs and server logs.
+        $middleware->prepend(AssignRequestId::class);
         // The React frontend authenticates with Sanctum's cookie-based SPA session.
         $middleware->statefulApi();
         // Every API route is rate limited (the "api" limiter in AppServiceProvider).
@@ -45,6 +49,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // Every error Laravel reports (unhandled 500s, failed jobs) also goes to the admin's Error Logs page.
+        // 4xx responses (validation, 401, 403, 404, 429) are not reported, so they never land there.
+        $exceptions->report(function (Throwable $e) {
+            app(ErrorRecorder::class)->record($e);
+        });
+
         // Errors from the API are always JSON (401, 403, 404, 422 validation errors, ...).
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
 

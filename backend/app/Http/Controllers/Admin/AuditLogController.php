@@ -7,10 +7,13 @@ use App\Models\AuditLog;
 use App\Models\Office;
 use App\Models\Proposal;
 use App\Services\Gad\ProposalStatistics;
+use App\Support\Audit;
+use App\Support\Csv;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AuditLogController extends Controller
 {
@@ -23,6 +26,42 @@ class AuditLogController extends Controller
             'filters' => (object) $filters,
             'actions' => AuditLog::query()->distinct()->orderBy('action')->pluck('action'),
         ]);
+    }
+
+    /**
+     * The filtered audit trail as CSV, for safekeeping outside the system or for an external review.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $this->filters($request);
+        $query = $this->query($filters);
+
+        Audit::log('audit_logs_exported', 'Exported the audit trail to CSV'.($filters ? ' ('.http_build_query($filters).')' : ''));
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'w');
+            // A byte-order mark makes Excel read the file as UTF-8 (ñ, en dashes, ...).
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['ID', 'Date and time', 'User', 'E-mail', 'Role', 'Action', 'Proposal', 'Details', 'IP address', 'Request ID'], ',', '"', '');
+
+            // lazy() keeps the newest-first order of the screen; lazyById would re-sort by ID.
+            $query->lazy(500)->each(function (AuditLog $log) use ($out) {
+                fputcsv($out, array_map(Csv::cell(...), [
+                    $log->id,
+                    $log->created_at?->format('Y-m-d H:i:s'),
+                    $log->user?->name ?? 'System',
+                    $log->user?->email,
+                    $log->user?->role?->label(),
+                    $log->action,
+                    $log->proposal?->title,
+                    $log->details,
+                    $log->ip_address,
+                    $log->request_id,
+                ]), ',', '"', '');
+            });
+
+            fclose($out);
+        }, 'audit-trail-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**
@@ -64,6 +103,7 @@ class AuditLogController extends Controller
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'office_id' => ['nullable', 'integer'],
+            'request_id' => ['nullable', 'uuid'],
         ]), fn ($value) => $value !== null && $value !== '');
     }
 
@@ -80,6 +120,8 @@ class AuditLogController extends Controller
                 ->orWhere('action', 'like', "%{$s}%")
                 ->orWhereHas('user', fn ($q) => $q->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%"))))
             ->when($filters['action'] ?? null, fn ($q, $a) => $q->where('action', $a))
+            // Everything one request did (the reference on an error, the X-Request-Id header).
+            ->when($filters['request_id'] ?? null, fn ($q, $r) => $q->where('request_id', $r))
             ->when($filters['from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
             ->when($filters['to'] ?? null, fn ($q, $d) => $q->where('created_at', '<', date('Y-m-d', strtotime($d.' +1 day'))))
             ->latest('created_at')

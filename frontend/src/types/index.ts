@@ -182,6 +182,28 @@ export interface AuditLog {
     created_at: string;
     user: (UserSummary & { role?: Role }) | null;
     proposal: { id: number; title: string } | null;
+    request_id: string | null;
+}
+
+/** An unhandled server error or failed background job (Admin → Error Logs). */
+export interface ErrorLog {
+    id: number;
+    source: 'web' | 'background';
+    exception: string;
+    message: string;
+    file: string | null;
+    line: number | null;
+    method: string | null;
+    url: string | null;
+    route: string | null;
+    ip_address: string | null;
+    request_id: string | null;
+    occurrences: number;
+    first_seen_at: string;
+    last_seen_at: string;
+    resolved_at: string | null;
+    user: (UserSummary & { role?: Role }) | null;
+    resolver: { id: number; name: string } | null;
 }
 
 export interface Paginated<T> {

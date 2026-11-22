@@ -91,6 +91,8 @@ class AuthenticationTest extends TestCase
 
     public function test_the_third_failed_login_locks_sign_in_for_two_minutes()
     {
+        // Retry-After counts down in seconds: a busy test run could otherwise read 119.
+        $this->freezeTime();
         $user = User::factory()->create();
 
         foreach (range(1, 2) as $i) {

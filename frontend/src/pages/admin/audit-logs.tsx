@@ -8,9 +8,10 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useApi } from '@/hooks/use-api';
 import AppLayout from '@/layouts/app-layout';
+import { apiUrl } from '@/lib/api';
 import { formatDate } from '@/lib/gad';
 import { type AuditLog, type Paginated } from '@/types';
-import { Printer } from 'lucide-react';
+import { Download, Link2, Printer, X } from 'lucide-react';
 import { Link } from 'react-router';
 
 interface AuditData {
@@ -18,7 +19,7 @@ interface AuditData {
     actions: string[];
 }
 
-type Filters = { search?: string; action?: string; from?: string; to?: string; page?: string };
+type Filters = { search?: string; action?: string; from?: string; to?: string; request_id?: string; page?: string };
 
 export default function AuditLogs() {
     const { filters, query, setFilter, setPage } = useFilters<Filters>();
@@ -35,11 +36,18 @@ export default function AuditLogs() {
                     title="Audit trail"
                     description="Every login, submission, assignment, scoring and admin change."
                     actions={
-                        <Button variant="outline" asChild>
-                            <Link to={`/admin/report${reportQuery ? `?${reportQuery}` : ''}`} target="_blank">
-                                <Printer className="size-4" /> Print report
-                            </Link>
-                        </Button>
+                        <>
+                            <Button variant="outline" asChild>
+                                <a href={apiUrl(`/admin/audit-logs/export${reportQuery ? `?${reportQuery}` : ''}`)}>
+                                    <Download className="size-4" /> Export CSV
+                                </a>
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <Link to={`/admin/report${reportQuery ? `?${reportQuery}` : ''}`} target="_blank">
+                                    <Printer className="size-4" /> Print report
+                                </Link>
+                            </Button>
+                        </>
                     }
                 />
                 <Card className="overflow-hidden">
@@ -61,6 +69,16 @@ export default function AuditLogs() {
                                 <Input type="date" className="w-40" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
                             </label>
                         </FilterBar>
+                        {filters.request_id && (
+                            <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                                <Link2 className="text-muted-foreground size-4" />
+                                Showing one request only:
+                                <code className="bg-muted rounded px-1.5 py-0.5 text-xs">{filters.request_id}</code>
+                                <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setFilter('request_id', '')}>
+                                    <X className="size-3.5" /> Show everything
+                                </Button>
+                            </p>
+                        )}
                     </div>
 
                     {!data ? (
@@ -101,7 +119,19 @@ export default function AuditLogs() {
                                                         <span className="text-muted-foreground block text-xs">Proposal: {log.proposal.title}</span>
                                                     )}
                                                 </td>
-                                                <td className="text-muted-foreground py-2 text-xs tabular-nums">{log.ip_address ?? '—'}</td>
+                                                <td className="text-muted-foreground py-2 text-xs tabular-nums">
+                                                    {log.ip_address ?? '—'}
+                                                    {log.request_id && !filters.request_id && (
+                                                        <button
+                                                            type="button"
+                                                            className="hover:text-foreground mt-1 flex items-center gap-1 underline-offset-4 hover:underline"
+                                                            title="Show everything recorded in the same request"
+                                                            onClick={() => setFilter('request_id', log.request_id ?? '')}
+                                                        >
+                                                            <Link2 className="size-3" /> Same request
+                                                        </button>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))}
                                         {data.logs.data.length === 0 && (

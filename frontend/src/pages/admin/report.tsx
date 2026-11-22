@@ -168,43 +168,46 @@ export default function Report() {
 
             <section className="mb-6">
                 <h2 className="mb-2 font-semibold">Proposals ({proposals.length})</h2>
-                <table className="w-full">
-                    <thead className="border-b text-left text-xs text-neutral-600">
-                        <tr>
-                            <th className="py-1 pr-2">Title</th>
-                            <th className="py-1 pr-2">Office</th>
-                            <th className="py-1 pr-2">Proponent</th>
-                            <th className="py-1 pr-2">Status</th>
-                            <th className="py-1 pr-2 text-right">Score</th>
-                            <th className="py-1 pr-2">Rating</th>
-                            <th className="py-1 pr-2 text-right">Budget</th>
-                            <th className="py-1 pr-2 text-right">GAD</th>
-                            <th className="py-1">Submitted</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {proposals.map((p) => (
-                            <tr key={p.id} className="border-b align-top">
-                                <td className="py-1 pr-2">
-                                    {p.title}
-                                    {p.revision > 1 && <span className="text-neutral-500"> (rev. {p.revision})</span>}
-                                </td>
-                                <td className="py-1 pr-2">{p.office?.code ?? '—'}</td>
-                                <td className="py-1 pr-2">{p.sender?.name}</td>
-                                <td className="py-1 pr-2">{statusLabels[p.status]}</td>
-                                <td className="py-1 pr-2 text-right tabular-nums">
-                                    {p.total_score !== null ? `${formatScore(p.total_score)}/${MAX_TOTAL}` : '—'}
-                                </td>
-                                <td className="py-1 pr-2">{p.rating ? ratingLabels[p.rating] : '—'}</td>
-                                <td className="py-1 pr-2 text-right whitespace-nowrap tabular-nums">{formatPeso(p.budget)}</td>
-                                <td className="py-1 pr-2 text-right whitespace-nowrap tabular-nums">
-                                    {p.gad_attribution_percent !== null ? `${formatPeso(p.gad_budget)} (${p.gad_attribution_percent}%)` : '—'}
-                                </td>
-                                <td className="py-1 whitespace-nowrap">{formatDate(p.submitted_at ?? p.created_at)}</td>
+                {/* Nine columns do not fit a tablet screen: scroll sideways there, print at full width */}
+                <div className="overflow-x-auto print:overflow-visible">
+                    <table className="w-full">
+                        <thead className="border-b text-left text-xs text-neutral-600">
+                            <tr>
+                                <th className="py-1 pr-2">Title</th>
+                                <th className="py-1 pr-2">Office</th>
+                                <th className="py-1 pr-2">Proponent</th>
+                                <th className="py-1 pr-2">Status</th>
+                                <th className="py-1 pr-2 text-right">Score</th>
+                                <th className="py-1 pr-2">Rating</th>
+                                <th className="py-1 pr-2 text-right">Budget</th>
+                                <th className="py-1 pr-2 text-right">GAD</th>
+                                <th className="py-1">Submitted</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {proposals.map((p) => (
+                                <tr key={p.id} className="border-b align-top">
+                                    <td className="py-1 pr-2">
+                                        {p.title}
+                                        {p.revision > 1 && <span className="text-neutral-500"> (rev. {p.revision})</span>}
+                                    </td>
+                                    <td className="py-1 pr-2">{p.office?.code ?? '—'}</td>
+                                    <td className="py-1 pr-2">{p.sender?.name}</td>
+                                    <td className="py-1 pr-2">{statusLabels[p.status]}</td>
+                                    <td className="py-1 pr-2 text-right tabular-nums">
+                                        {p.total_score !== null ? `${formatScore(p.total_score)}/${MAX_TOTAL}` : '—'}
+                                    </td>
+                                    <td className="py-1 pr-2">{p.rating ? ratingLabels[p.rating] : '—'}</td>
+                                    <td className="py-1 pr-2 text-right whitespace-nowrap tabular-nums">{formatPeso(p.budget)}</td>
+                                    <td className="py-1 pr-2 text-right whitespace-nowrap tabular-nums">
+                                        {p.gad_attribution_percent !== null ? `${formatPeso(p.gad_budget)} (${p.gad_attribution_percent}%)` : '—'}
+                                    </td>
+                                    <td className="py-1 whitespace-nowrap">{formatDate(p.submitted_at ?? p.created_at)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </section>
 
             <section>

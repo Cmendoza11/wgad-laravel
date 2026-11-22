@@ -73,6 +73,11 @@ export function errorMessage(error: unknown, fallback = 'Something went wrong. P
                 ? `Too many attempts. Please wait ${seconds} second${seconds === 1 ? '' : 's'} and try again.`
                 : 'Too many attempts. Please wait a moment and try again.';
         }
+        // A server error: give the user the reference the administrator finds it by in Admin → Error Logs.
+        if (error.response.status >= 500) {
+            const reference = String(error.response.headers['x-request-id'] ?? '').slice(0, 8);
+            return `Something went wrong on the server.${reference ? ` Reference: ${reference}` : ''} Please try again or report it to the GAD office.`;
+        }
         const message = (error.response.data as { message?: string } | undefined)?.message;
         if (message) return message;
         if (error.response.status === 403) return 'You are not allowed to do that.';

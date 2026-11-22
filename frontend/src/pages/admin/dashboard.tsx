@@ -11,6 +11,7 @@ import { type AuditLog } from '@/types';
 import {
     ArrowRight,
     Banknote,
+    Bug,
     CheckCircle2,
     Clock,
     Gauge,
@@ -134,7 +135,7 @@ export function RatingDistribution({ ratings }: { ratings: DashboardStats['ratin
     );
 }
 
-type DashboardData = DashboardStats & { recentActivity: AuditLog[] };
+type DashboardData = DashboardStats & { recentActivity: AuditLog[]; openErrors: number };
 
 export default function AdminDashboard() {
     const { data, error, reload } = useApi<DashboardData>('/admin/dashboard');
@@ -147,7 +148,7 @@ export default function AdminDashboard() {
     );
 }
 
-function Overview({ kpis, ratings, workload, offices, recentActivity }: DashboardData) {
+function Overview({ kpis, ratings, workload, offices, recentActivity, openErrors }: DashboardData) {
     const tiles: { label: string; value: string | number; icon: LucideIcon; tone: StatTone; href: string | null; hint: string }[] = [
         {
             label: 'Awaiting assignment',
@@ -210,6 +211,20 @@ function Overview({ kpis, ratings, workload, offices, recentActivity }: Dashboar
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
+            {openErrors > 0 && (
+                <Link
+                    to="/admin/error-logs"
+                    className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 transition-colors hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                >
+                    <Bug className="size-4 shrink-0" />
+                    <span className="flex-1">
+                        {openErrors} open server error{openErrors === 1 ? '' : 's'} need{openErrors === 1 ? 's' : ''} a look.
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-medium">
+                        View error logs <ArrowRight className="size-4" />
+                    </span>
+                </Link>
+            )}
             <PageHeader
                 eyebrow="GAD Office"
                 title="Dashboard"
