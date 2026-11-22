@@ -9,6 +9,7 @@ use App\Models\Proposal;
 use App\Models\User;
 use App\Services\Gad\ProposalGrader;
 use App\Services\Gad\ProposalProgress;
+use App\Services\Gad\ProposalRescorer;
 use App\Services\Gad\ProposalStatistics;
 use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
@@ -113,25 +114,41 @@ class ProposalController extends Controller
     }
 
     /**
-     * Reopen a finished proposal for re-scoring, or send a proposal back to the unassigned queue.
+     * Reopen a returned proposal for re-scoring (its result is kept in the history first, with the reason), or send a
+     * proposal being scored back to the unassigned queue.
      */
-    public function updateStatus(Request $request, Proposal $proposal): JsonResponse
+    public function updateStatus(Request $request, Proposal $proposal, ProposalRescorer $rescorer): JsonResponse
     {
         $validated = $request->validate([
             'status' => ['required', Rule::in([ProposalStatus::Pending->value, ProposalStatus::NowGrading->value])],
+            'reason' => [Rule::requiredIf($proposal->status === ProposalStatus::Finished && $request->input('status') === ProposalStatus::NowGrading->value), 'nullable', 'string', 'min:5', 'max:1000'],
+        ], [
+            'reason.required' => 'Give a short reason for re-scoring.',
+            'reason.min' => 'Give a short reason for re-scoring (at least 5 characters).',
         ]);
 
         $status = ProposalStatus::from($validated['status']);
 
-        if ($status === ProposalStatus::NowGrading && ! $proposal->assigned_scorer_id) {
-            throw ValidationException::withMessages(['status' => 'Assign a scorer before moving this proposal to grading.']);
+        // Only two moves are allowed here: returned -> scoring again, and scoring -> unassigned. Anything else would
+        // leave a returned result next to a status that no longer matches it.
+        $allowed = match ($status) {
+            ProposalStatus::NowGrading => $proposal->status === ProposalStatus::Finished,
+            ProposalStatus::Pending => $proposal->status === ProposalStatus::NowGrading,
+        };
+        if (! $allowed) {
+            throw ValidationException::withMessages(['status' => "A proposal that is {$proposal->status->label()} cannot be set to {$status->label()} here."]);
         }
 
-        $proposal->update(match ($status) {
-            ProposalStatus::Pending => ['status' => $status, 'assigned_scorer_id' => null, 'assigned_at' => null],
-            default => ['status' => $status],
-        });
+        if ($status === ProposalStatus::NowGrading) {
+            if (! $proposal->assigned_scorer_id) {
+                throw ValidationException::withMessages(['status' => 'Assign a scorer before moving this proposal to grading.']);
+            }
+            $rescorer->reopen($proposal, $request->user(), $validated['reason']);
 
+            return response()->json(['message' => "'{$proposal->title}' is open for re-scoring. The earlier result is kept in its history."]);
+        }
+
+        $proposal->update(['status' => $status, 'assigned_scorer_id' => null, 'assigned_at' => null]);
         Audit::log('proposal_status_changed', "Status set to {$status->label()}", $proposal);
 
         return response()->json(['message' => "'{$proposal->title}' is now {$status->label()}."]);

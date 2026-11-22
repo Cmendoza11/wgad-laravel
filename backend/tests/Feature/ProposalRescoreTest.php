@@ -173,6 +173,40 @@ class ProposalRescoreTest extends TestCase
         $this->assertSame(1, ProposalRevision::count());
     }
 
+    public function test_an_administrator_reopening_it_keeps_the_earlier_evaluation_too()
+    {
+        $admin = User::factory()->admin()->create();
+        $proposal = $this->returnedProposal();
+
+        $this->actingAs($admin)->patchJson(route('admin.proposals.status', $proposal), ['status' => 'now_grading'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'Give a short reason for re-scoring.']);
+
+        $this->actingAs($admin)->patchJson(route('admin.proposals.status', $proposal), ['status' => 'now_grading', 'reason' => 'Requested by the proponent.'])
+            ->assertOk();
+
+        $earlier = ProposalRevision::sole();
+        $this->assertSame(ProposalRevision::KIND_RESCORE, $earlier->kind);
+        $this->assertSame(20.0, $earlier->total_score);
+        $this->assertSame($admin->id, $earlier->reopened_by);
+        $this->assertSame(ProposalStatus::NowGrading, $proposal->fresh()->status);
+        $this->assertNull($proposal->fresh()->total_score);
+        $this->assertSame($this->scorer->id, $proposal->fresh()->assigned_scorer_id);
+    }
+
+    public function test_an_administrator_cannot_unassign_a_returned_proposal()
+    {
+        $admin = User::factory()->admin()->create();
+        $proposal = $this->returnedProposal();
+
+        $this->actingAs($admin)->patchJson(route('admin.proposals.status', $proposal), ['status' => 'pending'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->assertSame(ProposalStatus::Finished, $proposal->fresh()->status);
+        $this->assertSame(20.0, $proposal->fresh()->total_score);
+    }
+
     /**
      * A proposal scored at full marks on every item and returned with a note.
      */

@@ -23,10 +23,13 @@ export function RescoreDialog({
     proposal,
     onClose,
     onReopened,
+    send = (id, reason) => api.post<{ message: string }>(`/scoring/${id}/rescore`, { reason }),
 }: {
     proposal: RescoreTarget | null;
     onClose: () => void;
     onReopened: (id: number) => void;
+    /** Sends the request; defaults to the scorer's own re-score route. Administrators reopen through the proposal list. */
+    send?: (id: number, reason: string) => Promise<{ data: { message: string } }>;
 }) {
     const flash = useFlash();
     const [reason, setReason] = useState('');
@@ -45,7 +48,7 @@ export function RescoreDialog({
         setSaving(true);
         setError(null);
         try {
-            const res = await api.post<{ message: string }>(`/scoring/${proposal.id}/rescore`, { reason });
+            const res = await send(proposal.id, reason);
             flash.success(res.data.message);
             setReason('');
             onReopened(proposal.id);

@@ -36,7 +36,7 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
                 <Link to="/" className="relative flex items-center gap-3">
                     <AppLogoIcon className="size-10" />
                     <div className="leading-tight">
-                        <p className="font-semibold tracking-tight">WGAD Scoring System</p>
+                        <p className="font-semibold tracking-tight">WGAD Flow</p>
                         <p className="text-sm text-white/65">{office}</p>
                     </div>
                 </Link>

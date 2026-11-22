@@ -3,6 +3,7 @@
 namespace App\Services\Gad;
 
 use App\Enums\ProposalStatus;
+use App\Enums\Role;
 use App\Models\Proposal;
 use App\Models\ProposalRevision;
 use App\Models\User;
@@ -21,13 +22,16 @@ class ProposalRescorer
 {
     public function __construct(private EvaluationArchive $archive) {}
 
-    public function reopen(Proposal $proposal, User $scorer, string $reason): ProposalRevision
+    /**
+     * @param  User  $by  the assigned scorer, or an administrator reopening it from the proposal list
+     */
+    public function reopen(Proposal $proposal, User $by, string $reason): ProposalRevision
     {
-        $previous = DB::transaction(function () use ($proposal, $scorer, $reason) {
+        $previous = DB::transaction(function () use ($proposal, $by, $reason) {
             $previous = $this->archive->snapshot($proposal, [
                 'kind' => ProposalRevision::KIND_RESCORE,
                 'reason' => $reason,
-                'reopened_by' => $scorer->id,
+                'reopened_by' => $by->id,
                 'reopened_at' => now(),
             ]);
 
@@ -54,7 +58,7 @@ class ProposalRescorer
 
         $proposal->sender?->notify(new WorkflowNotification(
             'Your proposal is being re-scored',
-            "The GAD scorer reopened '{$proposal->title}' to score it again. Reason: ".Str::limit($reason, 300)
+            ($by->role === Role::Admin ? 'The GAD office' : 'The GAD scorer')." reopened '{$proposal->title}' to score it again. Reason: ".Str::limit($reason, 300)
                 .' Your earlier result stays in the revision history until the new one is returned.',
             $proposal,
             '/sender/proposals',

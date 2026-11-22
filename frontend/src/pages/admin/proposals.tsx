@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
 import { Pagination } from '@/components/pagination';
 import { ProposalProgress } from '@/components/proposal-progress';
+import { RescoreDialog, type RescoreTarget } from '@/components/rescore-dialog';
 import { RatingBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,6 +17,7 @@ import { api, apiUrl } from '@/lib/api';
 import { formatDate, formatPeso, formatScore, MAX_TOTAL, statusLabels } from '@/lib/gad';
 import { type Office, type Paginated, type Proposal, type ScorerOption } from '@/types';
 import { FileSpreadsheet, MoreHorizontal } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 interface ProposalsData {
@@ -32,6 +34,7 @@ export default function AdminProposals() {
     const { run, pending } = useAction();
     const confirm = useConfirm();
     const refresh = () => reload({ silent: true });
+    const [reopening, setReopening] = useState<RescoreTarget | null>(null);
 
     const assign = async (p: Proposal, scorerId: string) => {
         if (!scorerId) return;
@@ -47,13 +50,8 @@ export default function AdminProposals() {
         run(() => api.patch(`/admin/proposals/${p.id}/assign`, { scorer_id: Number(scorerId) }), refresh);
     };
 
-    const setStatus = async (p: Proposal, status: 'pending' | 'now_grading', message: string) => {
-        const ok = await confirm({
-            title: status === 'now_grading' ? 'Reopen for scoring?' : 'Unassign the scorer?',
-            description: message,
-            confirmLabel: status === 'now_grading' ? 'Reopen' : 'Unassign',
-            tone: status === 'pending' ? 'destructive' : 'default',
-        });
+    const setStatus = async (p: Proposal, status: 'pending', message: string) => {
+        const ok = await confirm({ title: 'Unassign the scorer?', description: message, confirmLabel: 'Unassign', tone: 'destructive' });
         if (!ok) return;
         run(() => api.patch(`/admin/proposals/${p.id}/status`, { status }), refresh);
     };
@@ -220,11 +218,7 @@ export default function AdminProposals() {
                                                             {p.status === 'finished' && (
                                                                 <DropdownMenuItem
                                                                     onSelect={() =>
-                                                                        setStatus(
-                                                                            p,
-                                                                            'now_grading',
-                                                                            `Reopen "${p.title}" for re-scoring? The proponent keeps the previous result until it is returned again.`,
-                                                                        )
+                                                                        setReopening({ id: p.id, title: p.title, total_score: p.total_score ?? null })
                                                                     }
                                                                 >
                                                                     Reopen for scoring
@@ -269,6 +263,15 @@ export default function AdminProposals() {
                     )}
                 </Card>
             </div>
+            <RescoreDialog
+                proposal={reopening}
+                onClose={() => setReopening(null)}
+                onReopened={() => {
+                    setReopening(null);
+                    refresh();
+                }}
+                send={(id, reason) => api.patch<{ message: string }>(`/admin/proposals/${id}/status`, { status: 'now_grading', reason })}
+            />
         </AppLayout>
     );
 }
