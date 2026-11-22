@@ -83,7 +83,10 @@ export default function ScoringIndex() {
                 {!data ? (
                     <PageState error={error} onRetry={() => reload()} />
                 ) : data.proposals.data.length === 0 ? (
-                    <div className="text-muted-foreground flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-sm">
+                    <div
+                        data-tour="toscore-list"
+                        className="text-muted-foreground flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center text-sm"
+                    >
                         <span className="bg-muted flex size-12 items-center justify-center rounded-full">
                             <Inbox className="size-6" />
                         </span>
@@ -101,7 +104,7 @@ export default function ScoringIndex() {
                     </div>
                 ) : (
                     <>
-                        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        <ul data-tour="toscore-list" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                             {data.proposals.data.map((p) => {
                                 const scored = p.scored_items ?? 0;
                                 const pct = data.leafCount ? Math.round((scored / data.leafCount) * 100) : 0;

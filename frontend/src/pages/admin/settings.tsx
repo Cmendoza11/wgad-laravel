@@ -13,7 +13,7 @@ import { useApi } from '@/hooks/use-api';
 import { setAppInfo } from '@/hooks/use-app-info';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
-import { LoaderCircle, Settings2, ShieldCheck } from 'lucide-react';
+import { Compass, LoaderCircle, Settings2, ShieldCheck } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SystemSettings = {
@@ -29,6 +29,8 @@ type SystemSettings = {
     login_max_attempts: number;
     login_lockout_minutes: number;
     two_factor_enabled: boolean;
+    /** Guided tours start by themselves on a user's first sign-in. */
+    walkthrough_enabled: boolean;
 };
 
 interface SettingsData {
@@ -124,7 +126,7 @@ function SettingsForm({ settings, aiAvailable, aiLocal, aiProvider, activeScorer
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="settings-evaluation">
                 <CardHeader>
                     <CardTitle>Evaluation</CardTitle>
                     <CardDescription>How proposals are scored.</CardDescription>
@@ -217,7 +219,7 @@ function SettingsForm({ settings, aiAvailable, aiLocal, aiProvider, activeScorer
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="settings-security">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <ShieldCheck className="size-5" /> Login security
@@ -307,6 +309,33 @@ function SettingsForm({ settings, aiAvailable, aiLocal, aiProvider, activeScorer
                         )}
                         <InputError message={form.errors.two_factor_enabled} />
                     </div>
+                </CardContent>
+            </Card>
+
+            <Card data-tour="settings-walkthrough">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Compass className="size-4" /> Walkthrough
+                    </CardTitle>
+                    <CardDescription>Guided tours that show proponents, GAD scorers and administrators how to use the system.</CardDescription>
+                </CardHeader>
+                <CardContent className="grid gap-2">
+                    <div className="flex items-start gap-3">
+                        <Checkbox
+                            id="walkthrough_enabled"
+                            checked={form.data.walkthrough_enabled}
+                            onCheckedChange={(v) => form.setData('walkthrough_enabled', v === true)}
+                            className="mt-0.5"
+                        />
+                        <div className="grid gap-1">
+                            <Label htmlFor="walkthrough_enabled">Start the tour by itself on a user's first sign-in</Label>
+                            <p className="text-muted-foreground text-xs">
+                                Each role gets its own tour, and GAD scorers also get one the first time they open the scoring page. Whether this is
+                                on or off, anyone can start the tours again from their own Settings → Walkthrough.
+                            </p>
+                        </div>
+                    </div>
+                    <InputError message={form.errors.walkthrough_enabled} />
                 </CardContent>
             </Card>
 

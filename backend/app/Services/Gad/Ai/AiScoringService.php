@@ -259,6 +259,7 @@ class AiScoringService
             'ai_score' => $result['score'],
             'analysis' => $result['analysis'],
             'recommendation' => $result['recommendation'],
+            'form_comment' => $result['form_comment'] ?? null,
             'evidence_sections' => $result['evidence_sections'],
             'error' => null,
             'model' => $result['model'],
@@ -343,6 +344,7 @@ class AiScoringService
                     'ai_score' => $result['score'],
                     'analysis' => $result['analysis'],
                     'recommendation' => $result['recommendation'],
+                    'form_comment' => $result['form_comment'] ?? null,
                     'evidence_sections' => $result['evidence_sections'],
                     'error' => null,
                     'model' => $result['model'],
@@ -410,7 +412,8 @@ class AiScoringService
     }
 
     /**
-     * AI recommendations keyed by question id, used where the evaluator left no comment.
+     * AI comments for the GAD Score Form keyed by question id, used where the evaluator left no comment: the AI's
+     * short form comment, or, for runs made before it existed, the recommendation shortened (ProposalGrader::brief).
      *
      * @return array<int, string>
      */
@@ -418,7 +421,7 @@ class AiScoringService
     {
         return collect($this->items($proposal))
             ->filter(fn ($item) => $item['status'] === 'scored')
-            ->map(fn ($item) => $item['recommendation'])
+            ->map(fn ($item) => ($item['form_comment'] ?? null) ?: ProposalGrader::brief((string) $item['recommendation']))
             ->all();
     }
 
@@ -585,6 +588,7 @@ class AiScoringService
             'ai_score' => null,
             'analysis' => null,
             'recommendation' => null,
+            'form_comment' => null,
             'evidence_sections' => [],
             'error' => null,
             'attempts' => 0,

@@ -3,6 +3,7 @@ import './app.css';
 import { AuthProvider } from '@/contexts/auth';
 import { ConfirmProvider } from '@/contexts/confirm';
 import { FlashProvider } from '@/contexts/flash';
+import { WalkthroughProvider } from '@/contexts/walkthrough';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { startTableLabels } from '@/lib/responsive-tables';
 import { AppRoutes } from '@/routes';
@@ -21,7 +22,9 @@ createRoot(document.getElementById('root')!).render(
             <AuthProvider>
                 <FlashProvider>
                     <ConfirmProvider>
-                        <AppRoutes />
+                        <WalkthroughProvider>
+                            <AppRoutes />
+                        </WalkthroughProvider>
                     </ConfirmProvider>
                 </FlashProvider>
             </AuthProvider>

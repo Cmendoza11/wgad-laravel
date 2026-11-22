@@ -6,6 +6,7 @@ use App\Models\Office;
 use App\Models\Proposal;
 use App\Models\Question;
 use App\Models\User;
+use App\Services\Gad\Ai\AiRunStore;
 use App\Services\Gad\QuestionSync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -126,6 +127,28 @@ class GadScoreFormTest extends TestCase
         $this->actingAs($this->sender)->get(route('proposals.graded', $proposal))->assertOk();
         $this->actingAs($this->scorer)->get(route('proposals.graded', $proposal))->assertOk();
         $this->actingAs(User::factory()->sender()->create())->get(route('proposals.graded', $proposal))->assertForbidden();
+    }
+
+    public function test_the_score_form_keeps_ai_comments_short_and_only_where_points_were_lost()
+    {
+        $proposal = $this->gradingProposal(['PROJECT TITLE: IT DAY 2026', 'Prepared by:']);
+        $ids = Question::whereIn('item_code', ['1', '2', '7'])->pluck('id', 'item_code');
+        app(AiRunStore::class)->update($proposal->id, fn () => ['status' => 'finished', 'items' => [
+            // Full marks: nothing to fix, so no comment on the form.
+            $ids['1'] => ['status' => 'scored', 'recommendation' => 'Keep documenting the consultations with women and men.', 'form_comment' => 'Women and men were consulted.'],
+            // Points lost: the AI's short form comment.
+            $ids['2'] => ['status' => 'scored', 'recommendation' => 'A long recommendation the form does not need in full.', 'form_comment' => 'Add sex-disaggregated data on the participants.'],
+            // A run from before the short comment existed: the recommendation cut at a clause break.
+            $ids['7'] => ['status' => 'scored', 'recommendation' => 'Establish explicit targets for the share of female finalists, and track them in the monitoring plan across all three days of the event. Report them.'],
+        ]]);
+
+        $this->scoreAndReturn($proposal, ['8' => 'The scorer wrote this one, and it is kept exactly as written, however long it is.']);
+
+        $cells = $this->sheetCells(Storage::disk('local')->path($proposal->fresh()->graded_excel_path));
+        $this->assertSame('', $cells['G9']['value'] ?? '');
+        $this->assertSame('Add sex-disaggregated data on the participants.', $cells['G10']['value']);
+        $this->assertStringContainsString('7 – Establish explicit targets for the share of female finalists.', $cells['G15']['value']);
+        $this->assertStringContainsString('8 – The scorer wrote this one, and it is kept exactly as written, however long it is.', $cells['G15']['value']);
     }
 
     public function test_a_document_without_a_gad_comment_line_is_still_returned_without_a_reviewed_copy()

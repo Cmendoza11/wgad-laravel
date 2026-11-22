@@ -77,6 +77,24 @@ class ApiProviderScoringTest extends TestCase
             && str_contains($request['messages'][1]['content'], 'Checklist item 10.3'));
     }
 
+    public function test_the_short_form_comment_is_asked_for_and_kept_when_the_ai_gives_one()
+    {
+        $answers = $this->answers();
+        $answers[0]['form_comment'] = 'Consult women and men when planning.';
+        Http::fake([self::URL.'/chat/completions' => Http::response($this->completion(['items' => $answers]))]);
+        $proposal = $this->gradingProposal();
+
+        $this->actingAs($this->scorer)->postJson(route('scoring.ai.run', $proposal), ['target' => 'all'])->assertSuccessful();
+
+        $items = collect(app(AiRunStore::class)->get($proposal->id)['items']);
+        $first = Question::where('item_code', $answers[0]['item_code'])->value('id');
+        $this->assertSame('Consult women and men when planning.', $items[$first]['form_comment']);
+        // An answer without it still counts as scored.
+        $this->assertSame(17, $items->where('status', 'scored')->count());
+        $this->assertNull($items->except([$first])->first()['form_comment']);
+        Http::assertSent(fn (Request $request) => str_contains($request['messages'][0]['content'], '"form_comment"'));
+    }
+
     public function test_items_with_an_unusable_answer_are_scored_again_on_their_own()
     {
         $answers = $this->answers();

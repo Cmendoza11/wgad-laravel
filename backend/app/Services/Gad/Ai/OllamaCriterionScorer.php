@@ -27,6 +27,7 @@ class OllamaCriterionScorer implements CriterionScorer
     private const SCHEMA_LIMITS = [
         'analysis' => ['maxLength' => 800],
         'recommendation' => ['maxLength' => 400],
+        'form_comment' => ['maxLength' => 120],
         'evidence_sections' => ['maxItems' => 10],
     ];
 

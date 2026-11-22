@@ -19,6 +19,7 @@ use App\Http\Controllers\Scorer\TeamReviewController;
 use App\Http\Controllers\Sender\ProposalController as SenderProposalController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\WalkthroughController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -56,6 +57,8 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
     // Self-service account deletion is intentionally not offered: proposals and the audit trail belong to the account.
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('settings/password', [PasswordController::class, 'update'])->middleware('throttle:password-change')->name('password.update');
+    Route::post('walkthrough/{tour}/complete', [WalkthroughController::class, 'complete'])->name('walkthrough.complete');
+    Route::delete('walkthrough', [WalkthroughController::class, 'reset'])->name('walkthrough.reset');
 
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');

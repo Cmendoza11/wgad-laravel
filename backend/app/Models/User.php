@@ -47,6 +47,8 @@ class User extends Authenticatable implements JWTSubject
         'password',
         'remember_token',
         'temporary_password_expires_at',
+        // Sent only to the user themself (AuthenticatedSessionController::payload), not in user lists.
+        'walkthrough_completed',
     ];
 
     /**
@@ -63,6 +65,7 @@ class User extends Authenticatable implements JWTSubject
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'temporary_password_expires_at' => 'datetime',
+            'walkthrough_completed' => 'array',
         ];
     }
 

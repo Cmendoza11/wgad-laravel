@@ -29,7 +29,7 @@ class OpenAiCompatibleScorer implements BatchCriterionScorer
     {
         // JSON mode does not carry a schema, so the shape of the answer is spelled out in the request.
         $prompt = ScoringPrompt::item($question)."\n\nAnswer with JSON only, of the form\n"
-            .'{"score": 0, "analysis": "...", "recommendation": "...", "evidence_sections": [1]}';
+            .'{"score": 0, "analysis": "...", "recommendation": "...", "form_comment": "...", "evidence_sections": [1]}';
         $response = $this->chat($proposalTitle, $documentText, $prompt, self::TOKENS_PER_ITEM);
 
         $answer = $this->answer($response);

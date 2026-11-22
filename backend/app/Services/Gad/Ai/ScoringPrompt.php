@@ -25,6 +25,9 @@ final class ScoringPrompt
 
         "analysis": 2 to 4 sentences explaining the score, naming the section numbers you relied on, or saying
         what is missing. "recommendation": one concrete, actionable change that would raise or secure the score.
+        "form_comment": the same point in at most 12 words, as a complete sentence, for the printed GAD Score Form
+        (for example "Add sex-disaggregated data on the target participants."; when the item gets the highest
+        score, say briefly what the proposal does well).
         "evidence_sections": the [Section n] numbers that support the score (empty if nothing applies).
         Write in clear English for the proposal's authors.
 
@@ -39,9 +42,10 @@ final class ScoringPrompt
             'score' => ['type' => 'number'],
             'analysis' => ['type' => 'string'],
             'recommendation' => ['type' => 'string'],
+            'form_comment' => ['type' => 'string'],
             'evidence_sections' => ['type' => 'array', 'items' => ['type' => 'integer']],
         ],
-        'required' => ['score', 'analysis', 'recommendation', 'evidence_sections'],
+        'required' => ['score', 'analysis', 'recommendation', 'form_comment', 'evidence_sections'],
         'additionalProperties' => false,
     ];
 
@@ -54,7 +58,7 @@ final class ScoringPrompt
                 'items' => [
                     'type' => 'object',
                     'properties' => ['item_code' => ['type' => 'string']] + self::SCHEMA['properties'],
-                    'required' => ['item_code', 'score', 'analysis', 'recommendation', 'evidence_sections'],
+                    'required' => ['item_code', 'score', 'analysis', 'recommendation', 'form_comment', 'evidence_sections'],
                     'additionalProperties' => false,
                 ],
             ],
@@ -76,7 +80,7 @@ final class ScoringPrompt
         }
 
         return "Score every checklist item below, each on its own and with the same rules. Answer with JSON of the form\n"
-            .'{"items": [{"item_code": "...", "score": 0, "analysis": "...", "recommendation": "...", "evidence_sections": [1]}]}'
+            .'{"items": [{"item_code": "...", "score": 0, "analysis": "...", "recommendation": "...", "form_comment": "...", "evidence_sections": [1]}]}'
             ."\nwith exactly one entry per item, in the same order, using the item code given.\n\n"
             .implode("\n\n---\n\n", $blocks);
     }
@@ -101,7 +105,7 @@ final class ScoringPrompt
     }
 
     /**
-     * @return array{score: float, analysis: string, recommendation: string, evidence_sections: list<int>}
+     * @return array{score: float, analysis: string, recommendation: string, form_comment: ?string, evidence_sections: list<int>}
      *
      * @throws AiScoringException when the answer is incomplete or the score is not allowed for this item
      */
@@ -125,6 +129,8 @@ final class ScoringPrompt
             'score' => $score,
             'analysis' => trim($data['analysis']),
             'recommendation' => trim($data['recommendation']),
+            // Optional: an answer without the short form comment is still a good answer (the form shortens the recommendation).
+            'form_comment' => is_string($data['form_comment'] ?? null) && trim($data['form_comment']) !== '' ? trim($data['form_comment']) : null,
             'evidence_sections' => array_values(array_map('intval', array_filter((array) ($data['evidence_sections'] ?? []), 'is_numeric'))),
         ];
     }

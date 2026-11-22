@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/contexts/confirm';
 import { useFlash } from '@/contexts/flash';
+import { useWalkthrough } from '@/contexts/walkthrough';
 import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
@@ -131,6 +132,12 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
     const [submitting, setSubmitting] = useState(false);
     const [focus, setFocus] = useState<{ section: number; nonce: number } | null>(null);
     const finalizeForm = useForm({ notes: '' });
+
+    // The first time a scorer opens a proposal they can score, a short tour explains the page (Settings → Walkthrough).
+    const { startOnce } = useWalkthrough();
+    useEffect(() => {
+        if (canScore) startOnce('scoring-page');
+    }, [canScore, startOnce]);
 
     /*
      * Every request that reads or changes the scoresheet runs through one queue, in order. Each answer carries the whole
@@ -343,7 +350,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                         {proposal.revision > 1 && <> · Revision {proposal.revision}</>}
                     </p>
                 </div>
-                <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+                <div data-tour="score-summary" className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
                     <div className="sm:text-right">
                         <p className="text-xl leading-none font-semibold tabular-nums">
                             {formatScore(summary.total)}
@@ -355,7 +362,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                     </div>
                     <RatingBadge rating={summary.scoredCount > 0 ? summary.rating.value : null} />
                 </div>
-                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+                <div data-tour="score-actions" className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
                     <Button variant="outline" size="sm" asChild>
                         <Link to={`/proposals/${proposal.id}/results`}>
                             <FileText className="size-4" /> Results
@@ -453,20 +460,24 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                         </div>
                     )}
 
-                    <AiPanel
-                        ai={ai}
-                        canScore={canScore}
-                        busy={aiBusy}
-                        error={aiError}
-                        scored={aiScored}
-                        total={leaves.length}
-                        unscored={aiUnscored}
-                        awaitingReview={awaitingReview}
-                        onRun={runAi}
-                        onAcceptAll={acceptAll}
-                    />
+                    <div data-tour="score-ai">
+                        <AiPanel
+                            ai={ai}
+                            canScore={canScore}
+                            busy={aiBusy}
+                            error={aiError}
+                            scored={aiScored}
+                            total={leaves.length}
+                            unscored={aiUnscored}
+                            awaitingReview={awaitingReview}
+                            onRun={runAi}
+                            onAcceptAll={acceptAll}
+                        />
+                    </div>
 
-                    <CriteriaOverview leaves={leaves} ai={ai} scores={scores} />
+                    <div data-tour="score-overview">
+                        <CriteriaOverview leaves={leaves} ai={ai} scores={scores} />
+                    </div>
 
                     {questions.map((q) =>
                         q.is_leaf ? (
