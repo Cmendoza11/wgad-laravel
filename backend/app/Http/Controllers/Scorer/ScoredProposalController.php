@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Scorer;
 
 use App\Enums\GadRating;
 use App\Enums\ProposalStatus;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\User;
@@ -52,7 +53,7 @@ class ScoredProposalController extends Controller
         $people = User::withTrashed()->whereIn('id', $rows->pluck('sender_id')->merge($rows->pluck('scorer_id'))->filter()->unique())->pluck('name', 'id');
         $offices = Office::query()->whereIn('id', $rows->pluck('office_id')->filter()->unique())->get(['id', 'name', 'code'])->keyBy('id');
 
-        $page->through(function (object $row) use ($people, $offices) {
+        $page->through(function (object $row) use ($people, $offices, $user) {
             $rating = $row->rating !== null ? GadRating::tryFrom($row->rating) : null;
             $total = $row->total_score !== null ? (float) $row->total_score : null;
 
@@ -71,6 +72,9 @@ class ScoredProposalController extends Controller
                 'returned_at' => $row->returned_at ? Carbon::parse($row->returned_at)->toIso8601String() : null,
                 'has_graded_excel' => (bool) $row->has_graded_excel,
                 'has_reviewed_document' => (bool) $row->has_reviewed_document,
+                'rescore_reason' => $row->rescore_reason,
+                // Only the latest evaluation of a proposal can be reopened, by the scorer who returned it.
+                'can_rescore' => $row->kind === 'current' && (int) $row->scorer_id === $user->id && $user->role === Role::Scorer,
             ];
         });
 
@@ -94,7 +98,7 @@ class ScoredProposalController extends Controller
             ->whereNull('deleted_at')
             ->where('status', ProposalStatus::Finished->value)
             ->when(! $user->isAdmin(), fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('assigned_scorer_id', $user->id)->orWhere('helper_scorer_id', $user->id)))
-            ->selectRaw("'current' as kind, id as record_id, id as proposal_id, title, revision, total_score, rating, returned_at, office_id, sender_id, assigned_scorer_id as scorer_id, (case when graded_excel_path is null then 0 else 1 end) as has_graded_excel, (case when reviewed_docx_path is null then 0 else 1 end) as has_reviewed_document");
+            ->selectRaw("'current' as kind, id as record_id, id as proposal_id, title, revision, total_score, rating, returned_at, office_id, sender_id, assigned_scorer_id as scorer_id, (case when graded_excel_path is null then 0 else 1 end) as has_graded_excel, (case when reviewed_docx_path is null then 0 else 1 end) as has_reviewed_document, null as rescore_reason");
 
         $earlier = DB::table('proposal_revisions as r')
             ->join('proposals as p', 'p.id', '=', 'r.proposal_id')
@@ -103,7 +107,8 @@ class ScoredProposalController extends Controller
             // A round the scorer rejected was never scored.
             ->whereNotNull('r.total_score')
             ->when(! $user->isAdmin(), fn (Builder $q) => $q->where('r.scorer_id', $user->id))
-            ->selectRaw("'revision' as kind, r.id as record_id, r.proposal_id, r.title, r.revision, r.total_score, r.rating, r.returned_at, p.office_id, p.sender_id, r.scorer_id, (case when r.graded_excel_path is null then 0 else 1 end) as has_graded_excel, (case when r.reviewed_docx_path is null then 0 else 1 end) as has_reviewed_document");
+            // "rescore" rows: the evaluation as it was before the scorer reopened it to score again.
+            ->selectRaw("(case when r.kind = 'rescore' then 'rescore' else 'revision' end) as kind, r.id as record_id, r.proposal_id, r.title, r.revision, r.total_score, r.rating, r.returned_at, p.office_id, p.sender_id, r.scorer_id, (case when r.graded_excel_path is null then 0 else 1 end) as has_graded_excel, (case when r.reviewed_docx_path is null then 0 else 1 end) as has_reviewed_document, r.reason as rescore_reason");
 
         return $current->unionAll($earlier);
     }

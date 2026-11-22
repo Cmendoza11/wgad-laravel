@@ -28,6 +28,10 @@ interface StoredFile {
 
 interface Version {
     revision: number;
+    /** e.g. "Version 2", or "Version 1 (before re-score 1)" for the result a re-score replaced. */
+    label: string;
+    kind: 'revision' | 'rescore' | 'current';
+    reason: string | null;
     current: boolean;
     submitted_at: string | null;
     returned_at: string | null;
@@ -248,10 +252,10 @@ export default function FileManager() {
                                         </div>
                                         <div className="divide-y">
                                             {[...p.versions].reverse().map((v) => (
-                                                <div key={v.revision} className="px-5 py-3">
+                                                <div key={v.label} className="px-5 py-3">
                                                     <p className="mb-2 flex flex-wrap items-center gap-2 text-xs font-medium">
                                                         <Folder className="text-muted-foreground size-3.5" />
-                                                        Version {v.revision}
+                                                        {v.label}
                                                         {v.current && (
                                                             <span className="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[10px]">
                                                                 current

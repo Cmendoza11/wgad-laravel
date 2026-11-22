@@ -109,6 +109,7 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         Route::post('{proposal}/ai/accept-all', [ScoringController::class, 'acceptAllAi'])->name('ai.accept-all');
         Route::post('{proposal}/ai/accept/{question}', [ScoringController::class, 'acceptAi'])->name('ai.accept');
         Route::post('{proposal}/finalize', [ScoringController::class, 'finalize'])->name('finalize');
+        Route::post('{proposal}/rescore', [ScoringController::class, 'rescore'])->name('rescore');
         Route::post('{proposal}/submit-to-main', [ScoringController::class, 'submitToMain'])->name('submit-to-main');
     });
 

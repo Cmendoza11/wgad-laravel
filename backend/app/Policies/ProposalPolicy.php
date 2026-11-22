@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\ProposalStatus;
+use App\Enums\Role;
 use App\Models\Proposal;
 use App\Models\ProposalRevision;
 use App\Models\User;
@@ -84,6 +85,17 @@ class ProposalPolicy
     public function score(User $user, Proposal $proposal): bool
     {
         return $proposal->status === ProposalStatus::NowGrading && $proposal->assigned_scorer_id === $user->id;
+    }
+
+    /**
+     * Re-scoring a returned proposal: the scorer who returned it, while it is still the latest evaluation (once the
+     * proponent sends a revision, the new document is scored instead). The earlier evaluation is kept in the history.
+     */
+    public function rescore(User $user, Proposal $proposal): bool
+    {
+        return $proposal->status === ProposalStatus::Finished
+            && $user->role === Role::Scorer
+            && $proposal->assigned_scorer_id === $user->id;
     }
 
     /**

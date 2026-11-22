@@ -29,7 +29,17 @@ class ProposalRevision extends Model
         'item_scores',
         'submitted_at',
         'returned_at',
+        'kind',
+        'reason',
+        'reopened_by',
+        'reopened_at',
     ];
+
+    /** The proponent sent a revised document. */
+    public const KIND_REVISION = 'revision';
+
+    /** The scorer reopened the returned evaluation to score it again; this row is the evaluation before that. */
+    public const KIND_RESCORE = 'rescore';
 
     protected $hidden = [
         'file_path',
@@ -55,6 +65,7 @@ class ProposalRevision extends Model
             'item_scores' => 'array',
             'submitted_at' => 'datetime',
             'returned_at' => 'datetime',
+            'reopened_at' => 'datetime',
         ];
     }
 
@@ -97,5 +108,15 @@ class ProposalRevision extends Model
     public function scorer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'scorer_id')->withTrashed();
+    }
+
+    /**
+     * Who reopened the evaluation for re-scoring (re-score rows only).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function reopener(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reopened_by')->withTrashed();
     }
 }

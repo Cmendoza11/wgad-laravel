@@ -85,18 +85,31 @@ class ProposalFileCatalog
      */
     public function versions(Proposal $proposal): array
     {
-        $versions = $proposal->revisions->sortBy('revision')->map(fn (ProposalRevision $r) => [
-            'revision' => $r->revision,
-            'current' => false,
-            'submitted_at' => $r->submitted_at,
-            'returned_at' => $r->returned_at,
-            'total_score' => $r->total_score,
-            'rating' => $r->rating,
-            'files' => $this->files($proposal, $r),
-        ])->values()->all();
+        $rescores = [];
+        $versions = $proposal->revisions->sortBy([['revision', 'asc'], ['id', 'asc']])->map(function (ProposalRevision $r) use ($proposal, &$rescores) {
+            $rescore = $r->kind === ProposalRevision::KIND_RESCORE;
+            $count = $rescore ? ($rescores[$r->revision] = ($rescores[$r->revision] ?? 0) + 1) : 0;
+
+            return [
+                'revision' => $r->revision,
+                // A re-score keeps the revision number; its label keeps the folders in a ZIP apart.
+                'label' => $rescore ? "Version {$r->revision} (before re-score {$count})" : "Version {$r->revision}",
+                'kind' => $r->kind,
+                'reason' => $r->reason,
+                'current' => false,
+                'submitted_at' => $r->submitted_at,
+                'returned_at' => $r->returned_at,
+                'total_score' => $r->total_score,
+                'rating' => $r->rating,
+                'files' => $this->files($proposal, $r),
+            ];
+        })->values()->all();
 
         $versions[] = [
             'revision' => $proposal->revision,
+            'label' => "Version {$proposal->revision}",
+            'kind' => 'current',
+            'reason' => null,
             'current' => true,
             'submitted_at' => $proposal->submitted_at,
             'returned_at' => $proposal->returned_at,
@@ -124,7 +137,7 @@ class ProposalFileCatalog
             $folder = self::folderPath($proposal);
             foreach ($this->versions($proposal) as $version) {
                 foreach ($version['files'] as $file) {
-                    $entries[] = [$file['path'], "{$folder}/Version {$version['revision']}/{$file['name']}"];
+                    $entries[] = [$file['path'], "{$folder}/{$version['label']}/{$file['name']}"];
                     $bytes += $file['size'] ?? 0;
                 }
             }

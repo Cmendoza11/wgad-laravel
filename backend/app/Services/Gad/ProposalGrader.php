@@ -5,6 +5,7 @@ namespace App\Services\Gad;
 use App\Enums\GadRating;
 use App\Enums\ProposalStatus;
 use App\Models\Proposal;
+use App\Models\ProposalRevision;
 use App\Models\Question;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
@@ -148,7 +149,9 @@ class ProposalGrader
 
         $disk = Storage::disk('local');
         $stamp = now()->format('Y/m');
-        $suffix = "proposal_{$proposal->id}_".now()->format('Ymd_His');
+        // Unique per return: a proposal re-scored and returned again within the same second must never overwrite the
+        // files of the evaluation it replaced (those stay in its history).
+        $suffix = "proposal_{$proposal->id}_".now()->format('Ymd_His').'_'.Str::lower(Str::random(6));
 
         $relative = "graded/{$stamp}/{$suffix}.xlsx";
         $disk->makeDirectory(dirname($relative));
@@ -169,14 +172,17 @@ class ProposalGrader
             ]);
         });
 
+        // Re-scored: the proposal was reopened after it had been returned (the earlier evaluation is in its history).
+        $rescored = $proposal->revisions()->where('kind', ProposalRevision::KIND_RESCORE)->where('revision', $proposal->revision)->exists();
+
         Audit::log(
             'proposal_returned',
-            "Returned to the proponent with total {$summary['total']} / {$summary['maxTotal']} ({$summary['rating']->label()}, {$summary['attributionPercent']}% GAD budget attribution)",
+            ($rescored ? 'Re-scored and returned' : 'Returned')." to the proponent with total {$summary['total']} / {$summary['maxTotal']} ({$summary['rating']->label()}, {$summary['attributionPercent']}% GAD budget attribution)",
             $proposal,
         );
 
         $proposal->sender->notify(new WorkflowNotification(
-            'Your proposal has been scored',
+            $rescored ? 'Your proposal has been re-scored' : 'Your proposal has been scored',
             "'{$proposal->title}' scored {$summary['total']} / {$summary['maxTotal']}: {$summary['rating']->label()}. "
                 ."{$summary['attributionPercent']}% of its budget may be attributed to GAD. "
                 .'Your proposal with the GAD comment and the GAD Score Form (Excel) are ready to download.',
