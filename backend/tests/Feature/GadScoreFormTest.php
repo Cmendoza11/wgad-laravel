@@ -122,9 +122,10 @@ class GadScoreFormTest extends TestCase
             ->assertDownload('proposal-GAD-reviewed-rev1.docx');
         $this->actingAs(User::factory()->sender()->create())->get(route('proposals.reviewed', $proposal))->assertForbidden();
 
-        // What goes back to the proponent is their own proposal with the comment; the score form stays with the GAD office.
-        $this->actingAs($this->sender)->get(route('proposals.graded', $proposal))->assertForbidden();
+        // The proponent gets back their proposal with the comment and the filled score form; other proponents get neither.
+        $this->actingAs($this->sender)->get(route('proposals.graded', $proposal))->assertOk();
         $this->actingAs($this->scorer)->get(route('proposals.graded', $proposal))->assertOk();
+        $this->actingAs(User::factory()->sender()->create())->get(route('proposals.graded', $proposal))->assertForbidden();
     }
 
     public function test_a_document_without_a_gad_comment_line_is_still_returned_without_a_reviewed_copy()

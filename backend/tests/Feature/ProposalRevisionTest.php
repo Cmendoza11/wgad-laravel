@@ -140,8 +140,9 @@ class ProposalRevisionTest extends TestCase
         $other = Proposal::factory()->create(['sender_id' => $this->sender->id]);
 
         $this->actingAs($this->sender)->get(route('proposals.revisions.file', [$proposal, $revision]))->assertOk();
-        // The earlier GAD Score Form stays with the GAD office: its scorer and admins, not the proponent.
-        $this->actingAs($this->sender)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertForbidden();
+        // The earlier GAD Score Form was already returned to the proponent; it stays available to them and the GAD office.
+        $this->actingAs($this->sender)->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertOk();
+        $this->actingAs(User::factory()->sender()->create())->get(route('proposals.revisions.graded', [$proposal, $revision]))->assertForbidden();
         $this->actingAs($this->scorer)->get(route('proposals.revisions.graded', [$proposal, $revision]))
             ->assertOk()
             ->assertDownload('GAD-Score-Form-women-in-agriculture-rev1.xlsx');

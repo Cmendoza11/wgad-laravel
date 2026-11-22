@@ -22,12 +22,13 @@ class ProposalPolicy
     }
 
     /**
-     * The filled GAD Score Form is the GAD office's record: its scorer and admins download it. The proponent gets
-     * their own proposal back with the GAD comment written in (downloadReviewed) instead.
+     * The filled GAD Score Form: the GAD office (its scorer and admins) at any time, and the proponent once the
+     * proposal is returned to them, together with their proposal with the GAD comment written in (downloadReviewed).
      */
     public function downloadGraded(User $user, Proposal $proposal): bool
     {
-        return $proposal->graded_excel_path !== null && $this->isGadOffice($user, $proposal);
+        return $proposal->graded_excel_path !== null && ($this->isGadOffice($user, $proposal)
+            || ($proposal->sender_id === $user->id && $proposal->status === ProposalStatus::Finished));
     }
 
     /**
@@ -47,12 +48,13 @@ class ProposalPolicy
     }
 
     /**
-     * The GAD Score Form of an earlier evaluation: admins, the proposal's current scorer and whoever scored that revision.
+     * The GAD Score Form of an earlier evaluation: admins, the proposal's current scorer, whoever scored that revision,
+     * and the proponent (an earlier evaluation was already returned to them).
      */
     public function downloadRevisionGraded(User $user, Proposal $proposal, ProposalRevision $revision): bool
     {
         return $revision->graded_excel_path !== null
-            && ($this->isGadOffice($user, $proposal) || $revision->scorer_id === $user->id);
+            && ($this->isGadOffice($user, $proposal) || $revision->scorer_id === $user->id || $proposal->sender_id === $user->id);
     }
 
     /**
