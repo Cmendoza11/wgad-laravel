@@ -52,7 +52,7 @@ class AccountChanges
         }
 
         if (! $isNew && ! $wasActive && $user->is_active) {
-            $user->notify(new WorkflowNotification('Account approved', 'Your account has been approved. Welcome to the WGAD Scoring System.'));
+            $user->notify(new WorkflowNotification('Account approved', 'Your account has been approved. Welcome to the WGAD Flow.'));
 
             if ($user->must_change_password) {
                 $this->oneTimePasswordSent = $this->oneTimePasswords->issue($user);

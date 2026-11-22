@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-const appName = import.meta.env.VITE_APP_NAME || 'WGAD Scoring System';
+const appName = import.meta.env.VITE_APP_NAME || 'WGAD Flow';
 
 /** Sets the browser tab title: "<title> - <app name>". */
 export function Head({ title }: { title: string }) {
