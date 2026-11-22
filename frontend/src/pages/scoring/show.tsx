@@ -23,6 +23,7 @@ import {
     Bot,
     Check,
     CheckCheck,
+    CheckCircle2,
     FileSpreadsheet,
     FileText,
     LoaderCircle,
@@ -277,9 +278,10 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
 
     const finalize = async () => {
         const ok = await confirm({
-            title: `Return "${proposal.title}" to the proponent?`,
-            description: 'The scores become final: the proponent gets their document with the GAD comment, and the GAD Score Form is saved.',
-            confirmLabel: 'Return to proponent',
+            title: `Finish scoring and return "${proposal.title}"?`,
+            description:
+                'The scores become final. The proponent gets their proposal with the GAD comment and the GAD Score Form (Excel), with your note.',
+            confirmLabel: 'Finished, return it',
         });
         if (!ok) return;
         enqueue(() =>
@@ -387,7 +389,7 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                             disabled={!summary.complete}
                             title={summary.complete ? undefined : 'Accept or score every criterion first'}
                         >
-                            <Send className="size-4" /> Return to proponent
+                            <CheckCircle2 className="size-4" /> Finished, return to proponent
                         </Button>
                     ) : (
                         <>
@@ -531,11 +533,11 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
             <Dialog open={finalizeOpen} onOpenChange={setFinalizeOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Return proposal to proponent?</DialogTitle>
+                        <DialogTitle>Finished scoring? Return it to the proponent</DialogTitle>
                         <DialogDescription>
                             Final score {formatScore(summary.total)} / {formatScore(summary.maxTotal)}: {summary.rating.label}.{' '}
-                            {summary.rating.description} The filled GAD Score Form will be generated, the comment below will be written into the
-                            proposal, and the proponent notified. Scores are locked afterwards.
+                            {summary.rating.description} The proponent gets back their proposal with the GAD comment and the filled GAD Score Form
+                            (Excel), together with your note, and is notified. Scores are locked afterwards.
                         </DialogDescription>
                         <GadRemark remark={summary.remark} />
                         <p className="bg-muted rounded-md px-3 py-2 text-sm">
@@ -549,12 +551,13 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                         </p>
                     </DialogHeader>
                     <div className="grid gap-2">
-                        <Label htmlFor="notes">Notes to the proponent (optional)</Label>
+                        <Label htmlFor="notes">Scorer's note to the proponent (optional)</Label>
                         <Textarea
                             id="notes"
                             value={finalizeForm.data.notes}
                             onChange={(e) => finalizeForm.setData('notes', e.target.value)}
                             rows={4}
+                            placeholder="e.g. What to improve in the next revision, or what the proposal did well."
                         />
                         <InputError message={finalizeForm.errors.notes ?? finalizeForm.errors.scores ?? finalizeForm.errors.form} />
                     </div>
@@ -563,8 +566,8 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                             <Button variant="outline">Cancel</Button>
                         </DialogClose>
                         <Button onClick={finalize} disabled={finalizeForm.processing}>
-                            {finalizeForm.processing && <LoaderCircle className="size-4 animate-spin" />}
-                            Return to proponent
+                            {finalizeForm.processing ? <LoaderCircle className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+                            Finished, return it
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -174,7 +174,8 @@ class ProposalGrader
         $proposal->sender->notify(new WorkflowNotification(
             'Your proposal has been scored',
             "'{$proposal->title}' scored {$summary['total']} / {$summary['maxTotal']}: {$summary['rating']->label()}. "
-                ."{$summary['attributionPercent']}% of its budget may be attributed to GAD.",
+                ."{$summary['attributionPercent']}% of its budget may be attributed to GAD. "
+                .'Your proposal with the GAD comment and the GAD Score Form (Excel) are ready to download.',
             $proposal,
             '/sender',
         ));

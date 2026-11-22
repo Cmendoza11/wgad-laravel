@@ -84,7 +84,8 @@ export default function EvaluationResults() {
                     <div className="flex flex-wrap gap-2">
                         <EvaluationDownloads
                             baseUrl={`/proposals/${proposal.id}`}
-                            hasScoreForm={false}
+                            // The GAD office has its own Excel button next to this; the proponent gets the returned form here.
+                            hasScoreForm={!gadOffice && proposal.has_graded_excel}
                             hasReviewedDocument={proposal.has_reviewed_document}
                         />
                         {gadOffice ? (

@@ -121,6 +121,8 @@ export interface Proposal {
     scored_items?: number;
     /** Present in the scorer's Proposals list and the proponent's list. */
     stage?: ProposalStage;
+    /** Where the proposal is in the review (proponent's list and admin's proposal list). */
+    progress?: ProgressStep[];
     /** Why the scorer rejected it (ready-made reason plus note), when rejected. */
     rejection_text?: string | null;
     rejected_at?: string | null;
@@ -183,6 +185,15 @@ export interface AuditLog {
     user: (UserSummary & { role?: Role }) | null;
     proposal: { id: number; title: string } | null;
     request_id: string | null;
+}
+
+/** One step of a proposal's progress line (App\Services\Gad\ProposalProgress). */
+export interface ProgressStep {
+    key: 'submitted' | 'received' | 'accepted' | 'scoring' | 'returned';
+    label: string;
+    state: 'done' | 'current' | 'upcoming' | 'failed';
+    at: string | null;
+    detail: string | null;
 }
 
 /** An unhandled server error or failed background job (Admin → Error Logs). */

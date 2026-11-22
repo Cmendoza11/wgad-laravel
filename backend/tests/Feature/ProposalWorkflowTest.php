@@ -117,10 +117,10 @@ class ProposalWorkflowTest extends TestCase
         $this->assertSame('2', $cells[11]['F'] ?? null, 'item 3 = sum of 3.1 + 3.2');
         $this->assertSame('Women were consulted.', $cells[9]['G'] ?? null);
 
-        // The filled GAD Score Form is for the GAD office (scorer, admin); the proponent gets the commented proposal instead.
+        // The filled GAD Score Form goes to the GAD office (scorer, admin) and, once returned, to the proponent.
         $this->actingAs($this->scorer)->getJson(route('proposals.graded', $proposal))->assertOk()->assertDownload('GAD-Score-Form-women-in-agriculture-rev1.xlsx');
         $this->actingAs($this->admin)->getJson(route('proposals.graded', $proposal))->assertOk();
-        $this->actingAs($this->sender)->getJson(route('proposals.graded', $proposal))->assertForbidden();
+        $this->actingAs($this->sender)->getJson(route('proposals.graded', $proposal))->assertOk()->assertDownload('GAD-Score-Form-women-in-agriculture-rev1.xlsx');
         $this->actingAs(User::factory()->sender()->create())->getJson(route('proposals.graded', $proposal))->assertForbidden();
 
         // Scores are locked after return.

@@ -3,6 +3,7 @@ import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
+import { ProposalProgress } from '@/components/proposal-progress';
 import { StatCard } from '@/components/stat-card';
 import { RatingBadge, StageBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -454,6 +455,12 @@ function ProposalItem({
                 </div>
             </div>
 
+            {p.progress && (
+                <div className="bg-muted/30 mt-3 rounded-lg border px-4 py-3">
+                    <ProposalProgress steps={p.progress} />
+                </div>
+            )}
+
             {p.status === 'rejected' && (
                 <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
                     <p className="text-sm font-medium">The GAD scorer did not accept this proposal for scoring.</p>
@@ -481,7 +488,11 @@ function ProposalItem({
                                     <ListChecks className="size-4" /> Results
                                 </Link>
                             </Button>
-                            <EvaluationDownloads baseUrl={`/proposals/${p.id}`} hasScoreForm={false} hasReviewedDocument={p.has_reviewed_document} />
+                            <EvaluationDownloads
+                                baseUrl={`/proposals/${p.id}`}
+                                hasScoreForm={p.has_graded_excel}
+                                hasReviewedDocument={p.has_reviewed_document}
+                            />
                             <Button variant={needsRevision(p.rating) ? 'default' : 'outline'} size="sm" onClick={onRevise}>
                                 <FilePen className="size-4" /> Submit revision
                             </Button>
@@ -551,6 +562,14 @@ function RevisionHistory({ proposal }: { proposal: Proposal }) {
                                             className="inline-flex items-center gap-1 hover:underline"
                                         >
                                             <Download className="size-3.5" /> Proposal with GAD comment
+                                        </a>
+                                    )}
+                                    {r.has_graded_excel && (
+                                        <a
+                                            href={apiUrl(`/proposals/${proposal.id}/revisions/${r.id}/graded`)}
+                                            className="inline-flex items-center gap-1 hover:underline"
+                                        >
+                                            <Download className="size-3.5" /> GAD Score Form
                                         </a>
                                     )}
                                 </span>
