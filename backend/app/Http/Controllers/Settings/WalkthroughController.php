@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 class WalkthroughController extends Controller
 {
     /** Every tour there is; each role sees its own (frontend/src/lib/tours.ts). */
-    public const TOURS = ['proponent', 'scorer', 'scoring-page', 'admin'];
+    public const TOURS = ['proponent', 'scorer', 'scorer-inbox', 'scoring-page', 'admin'];
 
     /**
      * POST /api/walkthrough/{tour}/complete: finished or skipped, so it does not start by itself again.

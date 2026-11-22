@@ -14,7 +14,7 @@ export function NavMain({ groups = [] }: { groups: NavGroup[] }) {
     return (
         <>
             {groups.map((group) => (
-                <SidebarGroup key={group.title} className="px-3 py-1.5">
+                <SidebarGroup key={group.title} data-tour={`nav-${group.title.toLowerCase()}`} className="px-3 py-1.5">
                     <SidebarGroupLabel className="text-sidebar-foreground/55 text-[11px] font-semibold tracking-wider uppercase">
                         {group.title}
                     </SidebarGroupLabel>
