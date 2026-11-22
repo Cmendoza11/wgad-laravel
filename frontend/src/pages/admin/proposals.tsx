@@ -3,6 +3,7 @@ import { Head } from '@/components/head';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
 import { Pagination } from '@/components/pagination';
+import { ProposalProgress } from '@/components/proposal-progress';
 import { RatingBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -120,7 +121,7 @@ export default function AdminProposals() {
                                     <thead className="text-muted-foreground border-b text-left text-xs">
                                         <tr>
                                             <th className="py-2 pr-4 font-medium">Proposal</th>
-                                            <th className="py-2 pr-4 font-medium">Status</th>
+                                            <th className="py-2 pr-4 font-medium">Status and progress</th>
                                             <th className="py-2 pr-4 font-medium">Scorer</th>
                                             <th className="py-2 pr-4 text-right font-medium">Score</th>
                                             <th className="py-2 pr-4 font-medium">Rating</th>
@@ -158,6 +159,7 @@ export default function AdminProposals() {
                                                 </td>
                                                 <td className="py-3 pr-4">
                                                     <StatusBadge status={p.status} />
+                                                    {p.progress && <ProposalProgress steps={p.progress} compact className="mt-2" />}
                                                 </td>
                                                 <td className="py-3 pr-4">
                                                     {p.status === 'finished' ? (

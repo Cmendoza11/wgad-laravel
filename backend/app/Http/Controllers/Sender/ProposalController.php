@@ -9,6 +9,7 @@ use App\Models\Office;
 use App\Models\Proposal;
 use App\Services\Gad\ProposalAutofill;
 use App\Services\Gad\ProposalGrader;
+use App\Services\Gad\ProposalProgress;
 use App\Services\Gad\ProposalReviser;
 use App\Services\Gad\ProposalSubmission;
 use App\Services\Gad\ScorerAssignment;
@@ -22,7 +23,7 @@ use RuntimeException;
 
 class ProposalController extends Controller
 {
-    public function index(Request $request, ProposalGrader $grader): JsonResponse
+    public function index(Request $request, ProposalGrader $grader, ProposalProgress $progress): JsonResponse
     {
         $leafCount = $grader->leafCount();
         $proposals = $request->user()->submittedProposals()
@@ -31,8 +32,9 @@ class ProposalController extends Controller
             ->latest('submitted_at')
             ->latest('id')
             ->get()
-            ->each(function (Proposal $p) use ($leafCount) {
+            ->each(function (Proposal $p) use ($leafCount, $progress) {
                 $p->setAttribute('stage', ProposalStage::of($p, (int) $p->scored_items, $leafCount)->value);
+                $p->setAttribute('progress', $progress->steps($p, (int) $p->scored_items, $leafCount));
                 $p->setAttribute('rejection_text', $p->status === ProposalStatus::Rejected
                     ? ScorerAssignment::reasonText($p->rejection_reason, $p->rejection_note)
                     : null);

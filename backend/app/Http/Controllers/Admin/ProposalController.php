@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\Proposal;
 use App\Models\User;
+use App\Services\Gad\ProposalGrader;
+use App\Services\Gad\ProposalProgress;
 use App\Services\Gad\ProposalStatistics;
 use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
@@ -22,17 +24,21 @@ class ProposalController extends Controller
 {
     public function __construct(private ProposalStatistics $statistics) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ProposalGrader $grader, ProposalProgress $progress): JsonResponse
     {
         $filters = $this->filters($request);
+        $leafCount = $grader->leafCount();
 
         $proposals = $this->query($filters)
             ->with(['sender:id,name,email', 'scorer:id,name', 'office:id,name,code', 'latestRevision.scorer:id,name'])
+            ->withCount(['scores as scored_items' => fn ($q) => $q->whereNotNull('score')])
             ->orderByRaw('CASE status WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END', [ProposalStatus::Pending->value, ProposalStatus::NowGrading->value])
             ->latest('submitted_at')
             ->latest('id')
             ->paginate(15)
-            ->withQueryString();
+            ->withQueryString()
+            // The same progress line the proponent sees: where each proposal is in the review.
+            ->through(fn (Proposal $p) => $p->setAttribute('progress', $progress->steps($p, (int) $p->scored_items, $leafCount)));
 
         return response()->json([
             'proposals' => $proposals,
