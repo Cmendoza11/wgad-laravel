@@ -2,6 +2,7 @@ import { EvaluationDownloads, GadRemark } from '@/components/gad-remark';
 import { Head } from '@/components/head';
 import InputError from '@/components/input-error';
 import { PageState } from '@/components/page-state';
+import { RescoreDialog } from '@/components/rescore-dialog';
 import { DocumentPanel, type PanelComment } from '@/components/scoring/document-panel';
 import { RatingBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import { api, apiUrl, errorMessage } from '@/lib/api';
-import { formatPeso, formatScore } from '@/lib/gad';
+import { formatDate, formatPeso, formatScore, MAX_TOTAL, ratingLabels } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type AiItem, type AiState, type DocSection, type GadRating, type Proposal } from '@/types';
 import { type AxiosResponse } from 'axios';
@@ -27,6 +28,7 @@ import {
     CheckCircle2,
     FileSpreadsheet,
     FileText,
+    History,
     LoaderCircle,
     Lock,
     PauseCircle,
@@ -81,6 +83,16 @@ interface ScoringData extends ScoringState {
     /** False for a helper scorer: they submit to the main scorer instead of returning it. */
     canReturn: boolean;
     canSubmitToMain: boolean;
+    /** The scorer who returned it may reopen it to score again. */
+    canRescore: boolean;
+    /** While a re-score is in progress: the evaluation it replaces. */
+    rescore: {
+        total_score: number | null;
+        rating: GadRating | null;
+        scoring_notes: string | null;
+        reason: string | null;
+        returned_at: string | null;
+    } | null;
     delegation: {
         main_scorer: { id: number; name: string } | null;
         helper: { id: number; name: string } | null;
@@ -111,11 +123,20 @@ export default function ScoreProposal() {
         );
     }
 
-    return <ScoringWorkspace key={data.proposal.id} data={data} applyState={applyState} />;
+    // Keyed by status too: reopening for re-scoring starts the workspace afresh with the scores kept on the server.
+    return (
+        <ScoringWorkspace
+            key={`${data.proposal.id}-${data.proposal.status}`}
+            data={data}
+            applyState={applyState}
+            onReload={() => reload({ silent: true })}
+        />
+    );
 }
 
-function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState: (state: ScoringState) => void }) {
-    const { proposal, questions, scores, summary, ai, sections, canScore, canReturn, canSubmitToMain, delegation } = data;
+function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; applyState: (state: ScoringState) => void; onReload: () => void }) {
+    const { proposal, questions, scores, summary, ai, sections, canScore, canReturn, canSubmitToMain, canRescore, rescore, delegation } = data;
+    const [rescoring, setRescoring] = useState(false);
     const navigate = useNavigate();
     const flash = useFlash();
     const confirm = useConfirm();
@@ -406,6 +427,11 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                                 hasScoreForm={false}
                                 hasReviewedDocument={proposal.has_reviewed_document}
                             />
+                            {canRescore && (
+                                <Button size="sm" onClick={() => setRescoring(true)}>
+                                    <History className="size-4" /> Re-score
+                                </Button>
+                            )}
                         </>
                     )}
                 </div>
@@ -448,9 +474,25 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                             </span>
                         </p>
                     )}
+                    {rescore && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                            <p className="flex items-center gap-2 font-medium">
+                                <History className="size-4 shrink-0" /> Re-scoring this proposal
+                            </p>
+                            <p className="mt-1">
+                                Earlier result: {formatScore(rescore.total_score)} / {MAX_TOTAL}
+                                {rescore.rating && ` · ${ratingLabels[rescore.rating]}`}
+                                {rescore.returned_at && `, returned ${formatDate(rescore.returned_at)}`}. It stays in the proposal's history.
+                            </p>
+                            {rescore.reason && <p className="mt-1">Reason: {rescore.reason}</p>}
+                        </div>
+                    )}
                     {!canScore && (
                         <p className="text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                            <Lock className="size-4" /> Read-only. This proposal is not open for scoring.
+                            <Lock className="size-4" />
+                            {canRescore
+                                ? 'Returned to the proponent. Click Re-score to score it again.'
+                                : 'Read-only. This proposal is not open for scoring.'}
                         </p>
                     )}
                     {proposal.scoring_notes && !canScore && (
@@ -583,6 +625,14 @@ function ScoringWorkspace({ data, applyState }: { data: ScoringData; applyState:
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            <RescoreDialog
+                proposal={rescoring ? { id: proposal.id, title: proposal.title, total_score: proposal.total_score } : null}
+                onClose={() => setRescoring(false)}
+                onReopened={() => {
+                    setRescoring(false);
+                    onReload();
+                }}
+            />
         </AppLayout>
     );
 }

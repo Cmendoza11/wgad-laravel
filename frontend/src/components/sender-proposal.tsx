@@ -198,7 +198,10 @@ export function RevisionHistory({ proposal }: { proposal: Proposal }) {
                     {revisions.map((r) => (
                         <li key={r.id} className="rounded-md border px-3 py-2 text-xs">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <span className="font-semibold">Revision {r.revision}</span>
+                                <span className="font-semibold">
+                                    Revision {r.revision}
+                                    {r.kind === 'rescore' && <span className="font-normal"> · result before re-scoring</span>}
+                                </span>
                                 <span className="tabular-nums">
                                     {formatScore(r.total_score)} / {MAX_TOTAL}
                                 </span>
@@ -233,6 +236,9 @@ export function RevisionHistory({ proposal }: { proposal: Proposal }) {
                                 </span>
                             </div>
                             {r.scoring_notes && <p className="text-muted-foreground mt-1 whitespace-pre-line">{r.scoring_notes}</p>}
+                            {r.kind === 'rescore' && r.reason && (
+                                <p className="mt-1 text-amber-800 dark:text-amber-300">The GAD scorer re-scored it: {r.reason}</p>
+                            )}
                         </li>
                     ))}
                 </ul>

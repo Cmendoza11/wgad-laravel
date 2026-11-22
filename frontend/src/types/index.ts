@@ -158,6 +158,10 @@ export interface ProposalRevision {
     returned_at: string | null;
     scorer?: UserSummary | null;
     proposal_id: number;
+    /** "revision": the proponent sent a new document; "rescore": the result before the scorer scored it again. */
+    kind?: 'revision' | 'rescore';
+    /** Why it was re-scored (rescore rows). */
+    reason?: string | null;
     /** The proposal this evaluation belongs to (in the scorer's history). */
     proposal?: Proposal;
 }

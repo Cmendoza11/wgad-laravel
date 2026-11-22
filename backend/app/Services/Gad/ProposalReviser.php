@@ -5,7 +5,6 @@ namespace App\Services\Gad;
 use App\Enums\ProposalStatus;
 use App\Enums\Role;
 use App\Models\Proposal;
-use App\Models\Question;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Gad\Ai\AiRunStore;
@@ -21,7 +20,7 @@ use Illuminate\Support\Facades\Notification;
 class ProposalReviser
 {
     public function __construct(
-        private ProposalGrader $grader,
+        private EvaluationArchive $archive,
         private AiRunStore $aiRuns,
         private ScorerAssignment $assignment,
     ) {}
@@ -33,36 +32,10 @@ class ProposalReviser
     public function resubmit(Proposal $proposal, array $file, array $changes, User $proponent): Proposal
     {
         $previousScorerId = $proposal->assigned_scorer_id;
-        $saved = $this->grader->savedScores($proposal);
-        $itemScores = Question::query()->orderBy('sort_order')->get()
-            ->filter(fn (Question $q) => isset($saved[$q->id]))
-            ->map(fn (Question $q) => ['item_code' => $q->item_code, 'score' => $saved[$q->id]['score'], 'comment' => $saved[$q->id]['comment']])
-            ->values()
-            ->all();
 
-        DB::transaction(function () use ($proposal, $file, $changes, $itemScores) {
-            $proposal->revisions()->create([
-                'revision' => $proposal->revision,
-                'title' => $proposal->title,
-                'file_path' => $proposal->file_path,
-                'original_filename' => $proposal->original_filename,
-                'mime_type' => $proposal->mime_type,
-                'file_size' => $proposal->file_size,
-                'budget' => $proposal->budget,
-                'scorer_id' => $proposal->assigned_scorer_id,
-                'total_score' => $proposal->total_score,
-                'rating' => $proposal->rating,
-                'gad_attribution_percent' => $proposal->gad_attribution_percent,
-                // A rejected round keeps the scorer's reason as its note.
-                'scoring_notes' => $proposal->status === ProposalStatus::Rejected
-                    ? 'Rejected: '.ScorerAssignment::reasonText($proposal->rejection_reason, $proposal->rejection_note)
-                    : $proposal->scoring_notes,
-                'graded_excel_path' => $proposal->graded_excel_path,
-                'reviewed_docx_path' => $proposal->reviewed_docx_path,
-                'item_scores' => $itemScores,
-                'submitted_at' => $proposal->submitted_at ?? $proposal->created_at,
-                'returned_at' => $proposal->returned_at ?? $proposal->rejected_at,
-            ]);
+        DB::transaction(function () use ($proposal, $file, $changes) {
+            // The evaluation of the document being replaced stays in the history.
+            $this->archive->snapshot($proposal);
 
             $proposal->scores()->delete();
 

@@ -10,6 +10,7 @@ use App\Models\Question;
 use App\Services\Gad\Ai\AiScoringService;
 use App\Services\Gad\ProposalDistribution;
 use App\Services\Gad\ProposalGrader;
+use App\Services\Gad\ProposalRescorer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +21,7 @@ class ScoringController extends Controller
     public function __construct(
         private ProposalGrader $grader,
         private AiScoringService $ai,
+        private ProposalRescorer $rescorer,
     ) {}
 
     /**
@@ -89,6 +91,9 @@ class ScoringController extends Controller
             'canScore' => Gate::allows('score', $proposal),
             'canReturn' => Gate::allows('returnToProponent', $proposal),
             'canSubmitToMain' => Gate::allows('submitToMain', $proposal),
+            'canRescore' => Gate::allows('rescore', $proposal),
+            // While a re-score is in progress: the evaluation it replaces, for comparison.
+            'rescore' => $this->rescorer->inProgress($proposal)?->only(['total_score', 'rating', 'gad_attribution_percent', 'scoring_notes', 'reason', 'reopened_at', 'returned_at', 'id']),
             'delegation' => [
                 'main_scorer' => $proposal->delegator?->only(['id', 'name']),
                 'helper' => $proposal->helper?->only(['id', 'name']),
@@ -190,6 +195,22 @@ class ScoringController extends Controller
         $this->grader->finalize($proposal, $validated['notes'] ?? null, $request->user(), $this->ai->recommendations($proposal));
 
         return response()->json(['message' => "'{$proposal->title}' was scored and returned to the proponent."]);
+    }
+
+    /**
+     * Reopen a returned proposal to score it again. The evaluation as returned is kept in its history first.
+     */
+    public function rescore(Request $request, Proposal $proposal): JsonResponse
+    {
+        Gate::authorize('rescore', $proposal);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ], ['reason.min' => 'Give a short reason for re-scoring (at least 5 characters).']);
+
+        $this->rescorer->reopen($proposal, $request->user(), trim($validated['reason']));
+
+        return response()->json(['message' => "'{$proposal->title}' is open for re-scoring. The earlier result is kept in its history."]);
     }
 
     /**

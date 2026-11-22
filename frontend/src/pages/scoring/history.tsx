@@ -3,6 +3,7 @@ import { Head } from '@/components/head';
 import { PageHeader } from '@/components/page-header';
 import { PageState } from '@/components/page-state';
 import { Pagination } from '@/components/pagination';
+import { RescoreDialog, type RescoreTarget } from '@/components/rescore-dialog';
 import { DeleteProposalDialog } from '@/components/scoring/delete-proposal-dialog';
 import { StatCard } from '@/components/stat-card';
 import { RatingBadge } from '@/components/status-badge';
@@ -19,11 +20,14 @@ import { formatDate, formatScore, MAX_TOTAL, ratingLabels } from '@/lib/gad';
 import { type GadRating, type Office, type Paginated } from '@/types';
 import { CheckCircle2, ChevronDown, Copy, FileSpreadsheet, FileText, Gauge, History, ListChecks, MessageSquareText, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
-/** One returned evaluation: the current round of a proposal ("current") or an earlier revision of it. */
+/**
+ * One returned evaluation: the current round of a proposal ("current"), an earlier revision of it, or the result it
+ * had before the scorer reopened it to score again ("rescore").
+ */
 interface ScoredRecord {
-    kind: 'current' | 'revision';
+    kind: 'current' | 'revision' | 'rescore';
     id: number;
     proposal_id: number;
     title: string;
@@ -37,6 +41,10 @@ interface ScoredRecord {
     returned_at: string | null;
     has_graded_excel: boolean;
     has_reviewed_document: boolean;
+    /** Why it was re-scored (rescore rows). */
+    rescore_reason: string | null;
+    /** The latest evaluation, returned by this scorer: it can be reopened. */
+    can_rescore: boolean;
 }
 
 interface ScoredData {
@@ -57,6 +65,8 @@ export default function ScoredProposals() {
     const { filters, query, setFilter, setPage } = useFilters<Filters>();
     const { data, error, reload } = useApi<ScoredData>(`/scoring/history${query ? `?${query}` : ''}`);
     const [deleting, setDeleting] = useState<{ id: number; title: string } | null>(null);
+    const [rescoring, setRescoring] = useState<RescoreTarget | null>(null);
+    const navigate = useNavigate();
     const filtered = Boolean(filters.search || filters.office_id || filters.rating || filters.from || filters.to);
 
     return (
@@ -170,9 +180,15 @@ export default function ScoredProposals() {
                                                     <span className="text-muted-foreground mt-0.5 block text-xs">
                                                         Revision {r.revision}
                                                         {r.kind === 'revision' && ' (earlier version)'}
+                                                        {r.kind === 'rescore' && ' (before re-score)'}
                                                         {r.office && <span title={r.office.name}> · {r.office.code}</span>}
                                                         {isAdmin && r.scorer && ` · by ${r.scorer}`}
                                                     </span>
+                                                    {r.rescore_reason && (
+                                                        <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">
+                                                            Re-scored: {r.rescore_reason}
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="py-3 pr-4">{r.proponent}</td>
                                                 <td className="py-3 pr-4 text-right whitespace-nowrap tabular-nums">
@@ -183,7 +199,20 @@ export default function ScoredProposals() {
                                                 </td>
                                                 <td className="py-3 pr-4 whitespace-nowrap">{formatDate(r.returned_at)}</td>
                                                 <td className="py-3 text-right">
-                                                    <FilesMenu record={r} onDelete={() => setDeleting({ id: r.proposal_id, title: r.title })} />
+                                                    <div className="flex justify-end gap-2">
+                                                        {r.can_rescore && (
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() =>
+                                                                    setRescoring({ id: r.proposal_id, title: r.title, total_score: r.total_score })
+                                                                }
+                                                            >
+                                                                <History className="size-4" /> Re-score
+                                                            </Button>
+                                                        )}
+                                                        <FilesMenu record={r} onDelete={() => setDeleting({ id: r.proposal_id, title: r.title })} />
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -198,6 +227,7 @@ export default function ScoredProposals() {
                 </Card>
 
                 <DeleteProposalDialog proposal={deleting} onClose={() => setDeleting(null)} onDeleted={() => reload({ silent: true })} />
+                <RescoreDialog proposal={rescoring} onClose={() => setRescoring(null)} onReopened={(id) => navigate(`/scoring/${id}`)} />
             </div>
         </AppLayout>
     );
