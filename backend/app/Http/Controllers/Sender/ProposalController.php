@@ -7,6 +7,7 @@ use App\Enums\ProposalStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Office;
 use App\Models\Proposal;
+use App\Models\User;
 use App\Services\Gad\ProposalAutofill;
 use App\Services\Gad\ProposalGrader;
 use App\Services\Gad\ProposalProgress;
@@ -14,6 +15,8 @@ use App\Services\Gad\ProposalReviser;
 use App\Services\Gad\ProposalSubmission;
 use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -23,38 +26,105 @@ use RuntimeException;
 
 class ProposalController extends Controller
 {
+    /** How many of the latest proposals My Proposals shows; the rest are on Submitted Proposals. */
+    public const RECENT = 5;
+
+    /** Proposals per page on Submitted Proposals. */
+    public const PER_PAGE = 10;
+
+    /**
+     * My Proposals: the submission form, the counts per status and the latest few proposals.
+     */
     public function index(Request $request, ProposalGrader $grader, ProposalProgress $progress): JsonResponse
     {
-        $leafCount = $grader->leafCount();
-        $proposals = $request->user()->submittedProposals()
-            ->with(['scorer:id,name', 'office:id,name,code', 'revisions.scorer:id,name'])
-            ->withCount(['scores as scored_items' => fn ($q) => $q->whereNotNull('score')])
-            ->latest('submitted_at')
-            ->latest('id')
-            ->get()
-            ->each(function (Proposal $p) use ($leafCount, $progress) {
-                $p->setAttribute('stage', ProposalStage::of($p, (int) $p->scored_items, $leafCount)->value);
-                $p->setAttribute('progress', $progress->steps($p, (int) $p->scored_items, $leafCount));
-                $p->setAttribute('rejection_text', $p->status === ProposalStatus::Rejected
-                    ? ScorerAssignment::reasonText($p->rejection_reason, $p->rejection_note)
-                    : null);
-            });
-
-        $counts = $proposals->countBy(fn ($p) => $p->status->value);
+        $recent = $this->proposals($request)->limit(self::RECENT)->get();
+        $this->present($recent, $grader, $progress);
 
         return response()->json([
-            'proposals' => $proposals,
-            'stats' => [
-                'total' => $proposals->count(),
-                'pending' => $counts->get(ProposalStatus::Pending->value, 0),
-                'now_grading' => $counts->get(ProposalStatus::NowGrading->value, 0),
-                'finished' => $counts->get(ProposalStatus::Finished->value, 0),
-                'rejected' => $counts->get(ProposalStatus::Rejected->value, 0),
-            ],
+            'proposals' => $recent,
+            'stats' => $this->stats($request),
             'offices' => Office::active()->get(['id', 'name', 'code']),
             'defaultOfficeId' => $request->user()->office_id,
             'maxUploadKb' => config('wgad.max_upload_kb'),
         ]);
+    }
+
+    /**
+     * Submitted Proposals: every proposal of the proponent, a page at a time, by status and title.
+     */
+    public function browse(Request $request, ProposalGrader $grader, ProposalProgress $progress): JsonResponse
+    {
+        $filters = array_filter($request->validate([
+            'status' => ['nullable', Rule::enum(ProposalStatus::class)],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]), fn ($value) => $value !== null && $value !== '');
+
+        $page = $this->proposals($request)
+            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
+            ->when($filters['search'] ?? null, fn ($q, $s) => $q->where('title', 'like', "%{$s}%"))
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
+        $this->present($page->getCollection(), $grader, $progress);
+
+        return response()->json([
+            'proposals' => $page,
+            'filters' => (object) $filters,
+            'stats' => $this->stats($request),
+            'maxUploadKb' => config('wgad.max_upload_kb'),
+        ]);
+    }
+
+    /**
+     * The proponent's own proposals, newest first, with what the lists show about each.
+     *
+     * @return HasMany<Proposal, User>
+     */
+    private function proposals(Request $request): HasMany
+    {
+        return $request->user()->submittedProposals()
+            ->with(['scorer:id,name', 'office:id,name,code', 'revisions.scorer:id,name'])
+            ->withCount(['scores as scored_items' => fn ($q) => $q->whereNotNull('score')])
+            ->latest('submitted_at')
+            ->latest('id');
+    }
+
+    /**
+     * Where each proposal is (stage and progress line), and why it was not accepted.
+     *
+     * @param  Collection<int, Proposal>  $proposals
+     */
+    private function present(Collection $proposals, ProposalGrader $grader, ProposalProgress $progress): void
+    {
+        $leafCount = $grader->leafCount();
+        $proposals->each(function (Proposal $p) use ($leafCount, $progress) {
+            $p->setAttribute('stage', ProposalStage::of($p, (int) $p->scored_items, $leafCount)->value);
+            $p->setAttribute('progress', $progress->steps($p, (int) $p->scored_items, $leafCount));
+            $p->setAttribute('rejection_text', $p->status === ProposalStatus::Rejected
+                ? ScorerAssignment::reasonText($p->rejection_reason, $p->rejection_note)
+                : null);
+        });
+    }
+
+    /**
+     * Counts per status over all of the proponent's proposals (one grouped query).
+     *
+     * @return array{total: int, pending: int, now_grading: int, finished: int, rejected: int}
+     */
+    private function stats(Request $request): array
+    {
+        $counts = $request->user()->submittedProposals()
+            ->toBase()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return [
+            'total' => (int) $counts->sum(),
+            'pending' => (int) $counts->get(ProposalStatus::Pending->value, 0),
+            'now_grading' => (int) $counts->get(ProposalStatus::NowGrading->value, 0),
+            'finished' => (int) $counts->get(ProposalStatus::Finished->value, 0),
+            'rejected' => (int) $counts->get(ProposalStatus::Rejected->value, 0),
+        ];
     }
 
     /**
