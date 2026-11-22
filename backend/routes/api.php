@@ -78,6 +78,8 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
 
     Route::middleware('role:sender')->prefix('sender')->name('sender.')->group(function () {
         Route::get('proposals', [SenderProposalController::class, 'index'])->name('proposals.index');
+        // Before {proposal}, so "all" is not read as a proposal id.
+        Route::get('proposals/all', [SenderProposalController::class, 'browse'])->name('proposals.browse');
         Route::post('proposals', [SenderProposalController::class, 'store'])->middleware('throttle:uploads')->name('proposals.store');
         Route::post('proposals/autofill', [SenderProposalController::class, 'autofill'])->middleware('throttle:uploads')->name('proposals.autofill');
         Route::post('proposals/{proposal}/revisions', [SenderProposalController::class, 'revise'])->middleware('throttle:uploads')->name('proposals.revise');

@@ -8,6 +8,7 @@ import {
     Building2,
     CheckCircle2,
     ClipboardCheck,
+    FileStack,
     FileText,
     FolderArchive,
     Inbox,
@@ -63,7 +64,15 @@ const navByRole: Record<Role, NavGroup[]> = {
             ],
         },
     ],
-    sender: [{ title: 'Proposals', items: [{ title: 'My Proposals', url: '/sender', icon: Send }] }],
+    sender: [
+        {
+            title: 'Proposals',
+            items: [
+                { title: 'My Proposals', url: '/sender', icon: Send },
+                { title: 'Submitted Proposals', url: '/sender/proposals', icon: FileStack },
+            ],
+        },
+    ],
 };
 
 /** The main scorer also manages the other scorers' work. */
