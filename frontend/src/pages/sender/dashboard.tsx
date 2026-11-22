@@ -261,7 +261,7 @@ function SubmitForm({
     };
 
     return (
-        <Card>
+        <Card data-tour="sender-form">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <FileUp className="size-5" /> Submit a proposal

@@ -31,10 +31,11 @@ class WalkthroughTest extends TestCase
 
         $this->actingAs($user)->postJson(route('walkthrough.complete', 'scorer'))->assertOk();
         $this->actingAs($user)->postJson(route('walkthrough.complete', 'scorer'))->assertOk();
-        $this->actingAs($user)->postJson(route('walkthrough.complete', 'scoring-page'))->assertOk()->assertJsonPath('completed', ['scorer', 'scoring-page']);
+        $this->actingAs($user)->postJson(route('walkthrough.complete', 'scoring-page'))->assertOk();
+        $this->actingAs($user)->postJson(route('walkthrough.complete', 'scorer-inbox'))->assertOk()->assertJsonPath('completed', ['scorer', 'scoring-page', 'scorer-inbox']);
 
-        $this->assertSame(['scorer', 'scoring-page'], $user->fresh()->walkthrough_completed);
-        $this->actingAs($user)->getJson(route('user'))->assertJsonPath('user.walkthrough.completed', ['scorer', 'scoring-page']);
+        $this->assertSame(['scorer', 'scoring-page', 'scorer-inbox'], $user->fresh()->walkthrough_completed);
+        $this->actingAs($user)->getJson(route('user'))->assertJsonPath('user.walkthrough.completed', ['scorer', 'scoring-page', 'scorer-inbox']);
     }
 
     public function test_an_unknown_tour_is_not_found()
