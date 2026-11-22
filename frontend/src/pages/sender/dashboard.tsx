@@ -103,7 +103,7 @@ function Dashboard({ proposals, stats, offices, defaultOfficeId, maxUploadKb, on
                 description="Submit project proposals for GAD evaluation, follow their progress and download your results."
             />
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <div data-tour="sender-stats" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 {tiles.map((t) => (
                     <StatCard key={t.label} {...t} />
                 ))}
@@ -112,7 +112,7 @@ function Dashboard({ proposals, stats, offices, defaultOfficeId, maxUploadKb, on
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
                 <SubmitForm offices={offices} defaultOfficeId={defaultOfficeId} maxUploadKb={maxUploadKb} onSubmitted={onChange} />
 
-                <Card>
+                <Card data-tour="sender-list">
                     <CardHeader>
                         <CardTitle>Submitted proposals</CardTitle>
                         <CardDescription>
@@ -273,7 +273,7 @@ function SubmitForm({
             </CardHeader>
             <CardContent>
                 <form onSubmit={submit} className="grid gap-5">
-                    <div className="grid gap-2">
+                    <div data-tour="sender-upload" className="grid gap-2">
                         <Label htmlFor="file">Proposal document</Label>
                         <DocxDropzone id="file" key={fileKey} file={data.file} onFile={pickFile} />
                         {reading && (
@@ -292,76 +292,80 @@ function SubmitForm({
                         <InputError message={fileError ?? errors.file} />
                     </div>
 
-                    <div className="grid gap-2">
-                        <Label htmlFor="title">Proposal title</Label>
-                        <Input
-                            id="title"
-                            value={data.title}
-                            onChange={(e) => setData('title', e.target.value)}
-                            placeholder="e.g. Livelihood training for women farmers"
-                            maxLength={255}
-                            required
-                        />
-                        <InputError message={errors.title} />
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div data-tour="sender-details" className="grid gap-5">
                         <div className="grid gap-2">
-                            <Label htmlFor="office_id">College / office</Label>
-                            <Select value={data.office_id} onValueChange={(v) => setData('office_id', v)}>
-                                <SelectTrigger id="office_id">
-                                    <SelectValue placeholder="Select…" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {offices.map((o) => (
-                                        <SelectItem key={o.id} value={String(o.id)}>
-                                            {o.name} ({o.code})
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <InputError message={errors.office_id} />
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="budget">Proposed budget (PHP)</Label>
+                            <Label htmlFor="title">Proposal title</Label>
                             <Input
-                                id="budget"
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step="0.01"
-                                value={data.budget}
-                                onChange={(e) => setData('budget', e.target.value)}
-                                placeholder="0.00"
+                                id="title"
+                                value={data.title}
+                                onChange={(e) => setData('title', e.target.value)}
+                                placeholder="e.g. Livelihood training for women farmers"
+                                maxLength={255}
                                 required
                             />
-                            <InputError message={errors.budget} />
+                            <InputError message={errors.title} />
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="office_id">College / office</Label>
+                                <Select value={data.office_id} onValueChange={(v) => setData('office_id', v)}>
+                                    <SelectTrigger id="office_id">
+                                        <SelectValue placeholder="Select…" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {offices.map((o) => (
+                                            <SelectItem key={o.id} value={String(o.id)}>
+                                                {o.name} ({o.code})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError message={errors.office_id} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="budget">Proposed budget (PHP)</Label>
+                                <Input
+                                    id="budget"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    step="0.01"
+                                    value={data.budget}
+                                    onChange={(e) => setData('budget', e.target.value)}
+                                    placeholder="0.00"
+                                    required
+                                />
+                                <InputError message={errors.budget} />
+                            </div>
                         </div>
                     </div>
 
-                    <p className="text-muted-foreground flex gap-2 rounded-md border px-3 py-2 text-xs">
-                        <ShieldAlert className="size-4 shrink-0" aria-hidden />
-                        <span>
-                            Data privacy notice:{' '}
-                            {aiLocal
-                                ? "the text of your proposal is read by an AI model running on the university's own server (it is not sent to an outside AI company) to suggest scores,"
-                                : `the text of your proposal is sent to an external AI service (${aiProvider}) to suggest scores,`}{' '}
-                            which a GAD scorer then reviews. Remove personal or confidential information that does not need to be evaluated (RA 10173,
-                            Data Privacy Act of 2012).
-                        </span>
-                    </p>
+                    <div data-tour="sender-submit" className="grid gap-5">
+                        <p className="text-muted-foreground flex gap-2 rounded-md border px-3 py-2 text-xs">
+                            <ShieldAlert className="size-4 shrink-0" aria-hidden />
+                            <span>
+                                Data privacy notice:{' '}
+                                {aiLocal
+                                    ? "the text of your proposal is read by an AI model running on the university's own server (it is not sent to an outside AI company) to suggest scores,"
+                                    : `the text of your proposal is sent to an external AI service (${aiProvider}) to suggest scores,`}{' '}
+                                which a GAD scorer then reviews. Remove personal or confidential information that does not need to be evaluated (RA
+                                10173, Data Privacy Act of 2012).
+                            </span>
+                        </p>
 
-                    {progress !== null && (
-                        <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-label="Upload progress">
-                            <div className="bg-primary h-full transition-all" style={{ width: `${progress}%` }} />
-                        </div>
-                    )}
+                        {progress !== null && (
+                            <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-label="Upload progress">
+                                <div className="bg-primary h-full transition-all" style={{ width: `${progress}%` }} />
+                            </div>
+                        )}
 
-                    <InputError message={errors.form} />
-                    <Button type="submit" disabled={processing || reading || !data.file}>
-                        {processing && <LoaderCircle className="size-4 animate-spin" />}
-                        Submit proposal
-                    </Button>
+                        <InputError message={errors.form} />
+                        <Button type="submit" disabled={processing || reading || !data.file}>
+                            {processing && <LoaderCircle className="size-4 animate-spin" />}
+                            Submit proposal
+                        </Button>
+                    </div>
                 </form>
             </CardContent>
         </Card>
@@ -475,7 +479,7 @@ function ProposalItem({
             )}
 
             {p.status === 'finished' && (
-                <div className="bg-muted/50 mt-3 rounded-lg p-3">
+                <div data-tour="sender-results" className="bg-muted/50 mt-3 rounded-lg p-3">
                     <div className="flex flex-wrap items-center gap-3">
                         <p className="text-lg font-semibold tabular-nums">
                             {formatScore(p.total_score)} <span className="text-muted-foreground text-sm font-normal">/ {MAX_TOTAL}</span>

@@ -31,6 +31,7 @@ const EvaluationResults = lazy(() => import('@/pages/scoring/results'));
 const ScoreProposal = lazy(() => import('@/pages/scoring/show'));
 const SenderDashboard = lazy(() => import('@/pages/sender/dashboard'));
 const Appearance = lazy(() => import('@/pages/settings/appearance'));
+const Walkthrough = lazy(() => import('@/pages/settings/walkthrough'));
 const Password = lazy(() => import('@/pages/settings/password'));
 const Profile = lazy(() => import('@/pages/settings/profile'));
 
@@ -271,6 +272,14 @@ export function AppRoutes() {
                     element={
                         <RequireAuth>
                             <Appearance />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/settings/walkthrough"
+                    element={
+                        <RequireAuth>
+                            <Walkthrough />
                         </RequireAuth>
                     }
                 />

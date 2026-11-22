@@ -87,7 +87,7 @@ export default function AdminProposals() {
                         </Button>
                     }
                 />
-                <Card className="overflow-hidden">
+                <Card data-tour="admin-proposals" className="overflow-hidden">
                     <div className="bg-muted/30 border-b px-5 py-4">
                         <FilterBar>
                             <SearchInput value={filters.search} onSearch={(v) => setFilter('search', v)} placeholder="Search title or proponent" />

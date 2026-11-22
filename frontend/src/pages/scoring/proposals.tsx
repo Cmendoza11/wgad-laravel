@@ -290,7 +290,7 @@ function StageSection({
                                     <thead className="bg-muted/30 text-muted-foreground text-left text-xs">
                                         <tr>
                                             {canDistribute && (
-                                                <th className="py-2 pl-5">
+                                                <th className="py-2 pl-5" data-tour="inbox-transfer">
                                                     <span className="sr-only">Select</span>
                                                 </th>
                                             )}

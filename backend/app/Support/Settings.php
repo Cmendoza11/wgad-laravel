@@ -41,6 +41,9 @@ class Settings
             // Two-factor sign-in: after the password, a one-time code sent by e-mail (TwoFactorChallenge). Off until
             // an administrator turns it on, because it needs working e-mail (MAIL_* in the .env file).
             'two_factor_enabled' => ['default' => false, 'rules' => ['required', 'boolean']],
+            // Guided tours start by themselves the first time a user signs in (and opens the scoring page). Users can
+            // always start them again from Settings → Walkthrough.
+            'walkthrough_enabled' => ['default' => true, 'rules' => ['required', 'boolean']],
         ];
     }
 

@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Services\Gad\ScorerAssignment;
 use App\Support\Audit;
+use App\Support\Settings;
 use App\Support\TwoFactorChallenge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,7 +103,15 @@ class AuthenticatedSessionController extends Controller
     public static function payload(User $user): array
     {
         return [
-            'user' => [...$user->toArray(), 'is_main_scorer' => (bool) ScorerAssignment::mainScorer()?->is($user)],
+            'user' => [
+                ...$user->toArray(),
+                'is_main_scorer' => (bool) ScorerAssignment::mainScorer()?->is($user),
+                // Guided tours: which ones this user finished or skipped, and whether new ones start by themselves.
+                'walkthrough' => [
+                    'completed' => $user->walkthrough_completed ?? [],
+                    'auto_start' => (bool) Settings::get('walkthrough_enabled'),
+                ],
+            ],
             'notifications' => [
                 'unread' => $user->unreadNotifications()->count(),
                 'items' => $user->notifications()->latest()->limit(8)->get()->map(fn ($n) => [

@@ -49,6 +49,7 @@ class SettingsTest extends TestCase
             'login_max_attempts' => 3,
             'login_lockout_minutes' => 2,
             'two_factor_enabled' => false,
+            'walkthrough_enabled' => true,
         ])
             ->assertOk()
             ->assertJsonPath('message', 'Settings saved.')
