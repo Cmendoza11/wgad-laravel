@@ -5,6 +5,7 @@ import { Navigate, Route, Routes } from 'react-router';
 
 // Every page is its own chunk, so the first load only downloads the page being opened.
 const AdminAuditLogs = lazy(() => import('@/pages/admin/audit-logs'));
+const AdminErrorLogs = lazy(() => import('@/pages/admin/error-logs'));
 const AdminDashboard = lazy(() => import('@/pages/admin/dashboard'));
 const AdminFiles = lazy(() => import('@/pages/admin/files'));
 const AdminOffices = lazy(() => import('@/pages/admin/offices'));
@@ -220,6 +221,14 @@ export function AppRoutes() {
                     element={
                         <RequireAuth roles={['admin']}>
                             <AdminAuditLogs />
+                        </RequireAuth>
+                    }
+                />
+                <Route
+                    path="/admin/error-logs"
+                    element={
+                        <RequireAuth roles={['admin']}>
+                            <AdminErrorLogs />
                         </RequireAuth>
                     }
                 />

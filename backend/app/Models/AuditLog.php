@@ -16,6 +16,7 @@ class AuditLog extends Model
         'details',
         'ip_address',
         'user_agent',
+        'request_id',
     ];
 
     /**

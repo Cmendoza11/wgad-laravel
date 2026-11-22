@@ -136,6 +136,13 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         Route::put('settings', [Admin\SettingController::class, 'update'])->name('settings.update');
 
         Route::get('audit-logs', [Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
+        Route::get('audit-logs/export', [Admin\AuditLogController::class, 'export'])->middleware('throttle:exports')->name('audit-logs.export');
+
+        // Error Logs: unhandled server errors and failed background jobs, traced to the request that caused them.
+        Route::get('error-logs', [Admin\ErrorLogController::class, 'index'])->name('error-logs.index');
+        Route::get('error-logs/{errorLog}', [Admin\ErrorLogController::class, 'show'])->name('error-logs.show');
+        Route::post('error-logs/{errorLog}/resolve', [Admin\ErrorLogController::class, 'resolve'])->name('error-logs.resolve');
+        Route::post('error-logs/{errorLog}/reopen', [Admin\ErrorLogController::class, 'reopen'])->name('error-logs.reopen');
 
         // File Manager: every proposal file by year → college/office → proposal → version (read and download only).
         Route::get('files', [Admin\FileManagerController::class, 'index'])->name('files.index');

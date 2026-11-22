@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ErrorLog;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::call(fn () => Artisan::call('auth:clear-resets'))->name('auth:clear-resets')->daily();
 Schedule::call(fn () => Artisan::call('queue:prune-failed', ['--hours' => 168]))->name('queue:prune-failed')->daily();
 Schedule::call(fn () => Artisan::call('queue:prune-batches', ['--hours' => 48]))->name('queue:prune-batches')->daily();
+// Error logs: resolved ones after 90 days, unresolved ones that stopped happening after 180 days (ErrorLog::prunable).
+Schedule::call(fn () => Artisan::call('model:prune', ['--model' => [ErrorLog::class]]))->name('model:prune')->daily();
 
 /*
 | Shared hosting (WGAD_QUEUE_VIA_SCHEDULER=true): no worker can stay running, so each minute's scheduler run works
