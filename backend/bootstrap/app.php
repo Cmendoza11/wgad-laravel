@@ -34,6 +34,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // A future version is registered the same way:
             // Route::middleware('api')->prefix('api/v2')->name('api.v2.')->group(base_path('routes/api_v2.php'));
+
+            // Old unversioned paths (/api/...) only forward to /api/v1/... with a 307, which keeps the method and body,
+            // so a browser tab opened before the move keeps working. No endpoint lives outside /api/v1.
+            Route::any('api/{path}', fn (Request $request, string $path) => redirect(
+                '/api/v1/'.$path.($request->server('QUERY_STRING') ? '?'.$request->server('QUERY_STRING') : ''),
+                307,
+            ))->where('path', '(?!v1(/|$)).+')->name('api.unversioned-redirect');
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
