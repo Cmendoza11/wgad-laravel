@@ -40,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::any('api/{path}', fn (Request $request, string $path) => redirect(
                 '/api/v1/'.$path.($request->server('QUERY_STRING') ? '?'.$request->server('QUERY_STRING') : ''),
                 307,
-            ))->where('path', '(?!v1(/|$)).+')->name('api.unversioned-redirect');
+            ))->where('path', '(?!v1(/|$)).+')->middleware('api')->name('api.unversioned-redirect');
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
