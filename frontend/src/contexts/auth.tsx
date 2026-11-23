@@ -20,7 +20,7 @@ export type LoginResult = { user: User } | { twoFactor: { email: string; expires
 interface AuthContextValue {
     user: User | null;
     notifications: Notifications | null;
-    /** True until the first GET /api/user has answered. */
+    /** True until the first GET /api/v1/user has answered. */
     loading: boolean;
     login: (credentials: { email: string; password: string; remember: boolean }) => Promise<LoginResult>;
     /** Step 2 of two-factor sign-in: the 6-digit code from the e-mail. */

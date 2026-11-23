@@ -14,7 +14,7 @@ class RegistrationTest extends TestCase
 
     public function test_registration_offers_only_proponent_and_scorer_roles()
     {
-        $this->getJson('/api/register')
+        $this->getJson('/api/v1/register')
             ->assertOk()
             ->assertJsonPath('roles.*.value', ['sender', 'scorer'])
             ->assertJsonPath('roles.0.label', 'Proponent');
@@ -24,7 +24,7 @@ class RegistrationTest extends TestCase
     {
         $admin = User::factory()->admin()->create();
 
-        $this->postJson('/api/register', [
+        $this->postJson('/api/v1/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
             'role' => 'scorer',
@@ -52,18 +52,18 @@ class RegistrationTest extends TestCase
             'privacy_consent' => true,
         ];
 
-        $this->postJson('/api/register', $form)
+        $this->postJson('/api/v1/register', $form)
             ->assertJsonValidationErrors(['office_id' => 'Select your college or office.']);
-        $this->postJson('/api/register', $form + ['office_id' => $closed->id])
+        $this->postJson('/api/v1/register', $form + ['office_id' => $closed->id])
             ->assertJsonValidationErrors(['office_id' => 'Select an active college or office.']);
 
-        $this->postJson('/api/register', $form + ['office_id' => $office->id])->assertCreated();
+        $this->postJson('/api/v1/register', $form + ['office_id' => $office->id])->assertCreated();
         $this->assertSame($office->id, User::where('email', 'maria@example.com')->value('office_id'));
     }
 
     public function test_registration_requires_privacy_consent()
     {
-        $this->postJson('/api/register', [
+        $this->postJson('/api/v1/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
             'role' => 'scorer',
@@ -74,7 +74,7 @@ class RegistrationTest extends TestCase
 
     public function test_users_cannot_register_as_admin()
     {
-        $this->postJson('/api/register', [
+        $this->postJson('/api/v1/register', [
             'name' => 'Sneaky',
             'email' => 'sneaky@example.com',
             'role' => 'admin',

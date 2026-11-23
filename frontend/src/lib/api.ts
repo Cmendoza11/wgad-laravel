@@ -6,8 +6,11 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
  */
 export const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
+/** Every API endpoint is versioned. */
+export const API_PREFIX = '/api/v1';
+
 export const api = axios.create({
-    baseURL: `${API_URL}/api`,
+    baseURL: `${API_URL}${API_PREFIX}`,
     withCredentials: true,
     withXSRFToken: true,
     headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -15,7 +18,7 @@ export const api = axios.create({
 
 /** Absolute URL of an API endpoint, for links and downloads (<a href>, fetch). */
 export function apiUrl(path: string): string {
-    return `${API_URL}/api${path}`;
+    return `${API_URL}${API_PREFIX}${path}`;
 }
 
 let csrfRequest: Promise<unknown> | null = null;

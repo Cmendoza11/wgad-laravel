@@ -23,7 +23,7 @@ class SidebarNotificationBadgeTest extends TestCase
         $admin->notify(new WorkflowNotification('No link', 'Just news'));
         $admin->notifications()->where('data->title', 'New proposal')->first()->markAsRead();
 
-        $this->actingAs($admin)->getJson('/api/user')
+        $this->actingAs($admin)->getJson('/api/v1/user')
             ->assertOk()
             ->assertJsonPath('notifications.unread', 3)
             ->assertJsonPath('notifications.by_path', ['/admin/users' => 2]);

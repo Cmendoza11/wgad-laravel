@@ -52,7 +52,7 @@ class ErrorHandlingTest extends TestCase
 
     public function test_the_web_apps_api_keeps_laravels_own_error_format()
     {
-        $this->postJson('/api/register', [])
+        $this->postJson('/api/v1/register', [])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['name', 'email'])
             ->assertJsonStructure(['message', 'errors' => ['name']]);

@@ -16,7 +16,7 @@ class PasswordUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->putJson('/api/settings/password', [
+            ->putJson('/api/v1/settings/password', [
                 'current_password' => 'password',
                 'password' => 'N3w-Passw0rd!',
                 'password_confirmation' => 'N3w-Passw0rd!',
@@ -31,7 +31,7 @@ class PasswordUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->putJson('/api/settings/password', [
+            ->putJson('/api/v1/settings/password', [
                 'current_password' => 'wrong-password',
                 'password' => 'N3w-Passw0rd!',
                 'password_confirmation' => 'N3w-Passw0rd!',
@@ -43,7 +43,7 @@ class PasswordUpdateTest extends TestCase
     {
         $user = User::factory()->create(['password' => 'Old-Passw0rd!']);
 
-        $change = fn (string $current, string $new) => $this->actingAs($user)->putJson('/api/settings/password', [
+        $change = fn (string $current, string $new) => $this->actingAs($user)->putJson('/api/v1/settings/password', [
             'current_password' => $current,
             'password' => $new,
             'password_confirmation' => $new,
@@ -74,7 +74,7 @@ class PasswordUpdateTest extends TestCase
 
         foreach (['short1!A' => 'at least 10 characters', 'alllowercase1!' => 'uppercase and one lowercase', 'No-Numbers-Here!' => 'one number', 'NoSymbols12345' => 'one symbol'] as $password => $message) {
             $this->actingAs($user)
-                ->putJson('/api/settings/password', [
+                ->putJson('/api/v1/settings/password', [
                     'current_password' => 'password',
                     'password' => $password,
                     'password_confirmation' => $password,

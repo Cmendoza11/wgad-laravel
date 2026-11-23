@@ -28,7 +28,7 @@ class NotificationController extends Controller
     }
 
     /**
-     * POST /api/notifications/read-path: the user opened a page, so the unread notifications that link to exactly that
+     * POST /api/v1/notifications/read-path: the user opened a page, so the unread notifications that link to exactly that
      * page are seen (the sidebar badge for it goes away).
      */
     public function readPath(Request $request): JsonResponse

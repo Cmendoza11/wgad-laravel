@@ -29,12 +29,12 @@ class ErrorLogTest extends TestCase
 
         // Routes that fail on purpose, behind the same middleware group as the real API.
         Route::middleware('api')->group(function () {
-            Route::get('api/test/boom', function () {
+            Route::get('api/v1/test/boom', function () {
                 Audit::log('proposal_updated', 'Something the user did just before the error');
 
                 throw new RuntimeException('Mail login failed: password=Hunter2! api_key: sk-live-123');
             })->name('test.boom');
-            Route::get('api/test/query', fn () => DB::table('no_such_table')->where('email', 'private@example.com')->get());
+            Route::get('api/v1/test/query', fn () => DB::table('no_such_table')->where('email', 'private@example.com')->get());
         });
     }
 
@@ -42,7 +42,7 @@ class ErrorLogTest extends TestCase
     {
         $user = User::factory()->sender()->create();
 
-        $response = $this->actingAs($user)->getJson('/api/test/boom?token=reset-secret');
+        $response = $this->actingAs($user)->getJson('/api/v1/test/boom?token=reset-secret');
 
         $response->assertInternalServerError();
         $requestId = $response->headers->get('X-Request-Id');
@@ -53,7 +53,7 @@ class ErrorLogTest extends TestCase
         $this->assertSame('Mail login failed: password=[hidden] api_key: [hidden]', $error->message);
         $this->assertSame('web', $error->source);
         $this->assertSame('GET', $error->method);
-        $this->assertSame(url('api/test/boom'), $error->url);
+        $this->assertSame(url('api/v1/test/boom'), $error->url);
         $this->assertSame('test.boom', $error->route);
         $this->assertSame($user->id, $error->user_id);
         $this->assertSame($requestId, $error->request_id);
@@ -66,7 +66,7 @@ class ErrorLogTest extends TestCase
 
     public function test_a_database_error_is_saved_without_the_values_bound_into_the_query()
     {
-        $this->getJson('/api/test/query')->assertInternalServerError();
+        $this->getJson('/api/v1/test/query')->assertInternalServerError();
 
         $error = ErrorLog::sole();
         $this->assertSame(QueryException::class, $error->exception);
@@ -76,12 +76,12 @@ class ErrorLogTest extends TestCase
 
     public function test_the_same_open_error_is_counted_on_one_row_and_a_resolved_one_starts_a_new_row()
     {
-        $this->getJson('/api/test/boom');
-        $this->getJson('/api/test/boom');
+        $this->getJson('/api/v1/test/boom');
+        $this->getJson('/api/v1/test/boom');
         $first = ErrorLog::sole();
         $first->forceFill(['resolved_at' => now()])->save();
 
-        $this->getJson('/api/test/boom');
+        $this->getJson('/api/v1/test/boom');
 
         $this->assertSame(2, $first->fresh()->occurrences);
         $this->assertSame(2, ErrorLog::count());
@@ -92,14 +92,14 @@ class ErrorLogTest extends TestCase
     {
         Schema::drop('error_logs');
 
-        $this->getJson('/api/test/boom')->assertInternalServerError();
+        $this->getJson('/api/v1/test/boom')->assertInternalServerError();
     }
 
     public function test_client_errors_are_not_saved()
     {
-        $this->getJson('/api/admin/error-logs')->assertUnauthorized();
-        $this->actingAs(User::factory()->sender()->create())->getJson('/api/admin/error-logs')->assertForbidden();
-        $this->getJson('/api/no-such-route')->assertNotFound();
+        $this->getJson('/api/v1/admin/error-logs')->assertUnauthorized();
+        $this->actingAs(User::factory()->sender()->create())->getJson('/api/v1/admin/error-logs')->assertForbidden();
+        $this->getJson('/api/v1/no-such-route')->assertNotFound();
 
         $this->assertSame(0, ErrorLog::count());
     }

@@ -25,7 +25,7 @@ class HttpHardeningTest extends TestCase
 
     public function test_https_responses_turn_on_strict_transport_security()
     {
-        $this->getJson('https://localhost/api/app-info')
+        $this->getJson('https://localhost/api/v1/app-info')
             ->assertOk()
             ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -90,7 +90,7 @@ class HttpHardeningTest extends TestCase
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'access_denied',
             'user_id' => $intruder->id,
-            'details' => "GET api/proposals/{$proposal->id}/file",
+            'details' => "GET api/v1/proposals/{$proposal->id}/file",
         ]);
     }
 
@@ -135,7 +135,7 @@ class HttpHardeningTest extends TestCase
         $this->assertStringContainsString("frame-ancestors 'self'", (string) $response->headers->get('Content-Security-Policy'));
 
         // Unknown API paths stay JSON 404s instead of returning the app page.
-        $this->getJson('/api/does-not-exist')->assertNotFound()->assertJsonStructure(['message']);
+        $this->getJson('/api/v1/does-not-exist')->assertNotFound()->assertJsonPath('errors.0.status', 404);
 
         unlink($index);
     }

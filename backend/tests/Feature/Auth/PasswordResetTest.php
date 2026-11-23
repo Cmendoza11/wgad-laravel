@@ -19,7 +19,7 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->postJson('/api/forgot-password', ['email' => $user->email])->assertOk();
+        $this->postJson('/api/v1/forgot-password', ['email' => $user->email])->assertOk();
 
         Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user) {
             $url = $notification->toMail($user)->actionUrl;
@@ -34,10 +34,10 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->postJson('/api/forgot-password', ['email' => $user->email]);
+        $this->postJson('/api/v1/forgot-password', ['email' => $user->email]);
 
         Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $this->postJson('/api/reset-password', [
+            $this->postJson('/api/v1/reset-password', [
                 'token' => $notification->token,
                 'email' => $user->email,
                 'password' => 'N3w-Passw0rd!',
@@ -56,10 +56,10 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create(['password' => 'Same-Passw0rd!']);
 
-        $this->postJson('/api/forgot-password', ['email' => $user->email]);
+        $this->postJson('/api/v1/forgot-password', ['email' => $user->email]);
 
         Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $reset = fn (string $password) => $this->postJson('/api/reset-password', [
+            $reset = fn (string $password) => $this->postJson('/api/v1/reset-password', [
                 'token' => $notification->token,
                 'email' => $user->email,
                 'password' => $password,

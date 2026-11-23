@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
- * POST /api/register/google: finishing sign-up after "Continue with Google" found no account. Name and e-mail come
+ * POST /api/v1/register/google: finishing sign-up after "Continue with Google" found no account. Name and e-mail come
  * from the verified Google profile kept in the session (never from the form); the user only picks a role, an office
  * and gives consent. The account waits for approval like any other; approval e-mails a one-time password to that
  * Google-verified address, and the user can sign in with it or with Google, then sets their own password.

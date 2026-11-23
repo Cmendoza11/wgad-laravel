@@ -60,7 +60,7 @@ class UserController extends Controller
     }
 
     /**
-     * POST /api/admin/users: an account added by the administrator. Nobody chooses its password: like a sign-up,
+     * POST /api/v1/admin/users: an account added by the administrator. Nobody chooses its password: like a sign-up,
      * an active account is e-mailed a one-time password at once, a pending one when it is approved.
      */
     public function store(Request $request, AccountChanges $accounts): JsonResponse
@@ -119,7 +119,7 @@ class UserController extends Controller
     }
 
     /**
-     * DELETE /api/admin/users/{user}: a soft delete. The account can no longer sign in (session, Google or API
+     * DELETE /api/v1/admin/users/{user}: a soft delete. The account can no longer sign in (session, Google or API
      * token), but its proposals, scores and audit trail keep its name, and it can be restored. Not your own account,
      * and not a scorer who is still grading (reassign those proposals first).
      */
@@ -143,7 +143,7 @@ class UserController extends Controller
     }
 
     /**
-     * POST /api/admin/users/{user}/restore: bring a deleted account back. It returns as pending, so it can only sign
+     * POST /api/v1/admin/users/{user}/restore: bring a deleted account back. It returns as pending, so it can only sign
      * in again once an administrator approves it (and the active-scorer limit is checked then).
      */
     public function restore(User $user): JsonResponse
@@ -160,7 +160,7 @@ class UserController extends Controller
     }
 
     /**
-     * POST /api/admin/users/{user}/one-time-password: a new one-time password for an approved account that has not
+     * POST /api/v1/admin/users/{user}/one-time-password: a new one-time password for an approved account that has not
      * chosen its own yet (the first one expired or never arrived). The previous one stops working.
      */
     public function sendOneTimePassword(User $user, OneTimePassword $oneTimePasswords): JsonResponse

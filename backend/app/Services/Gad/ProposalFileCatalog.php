@@ -189,7 +189,7 @@ class ProposalFileCatalog
         $tag = 'rev'.$source->revision;
         $base = Str::limit(pathinfo((string) $source->original_filename, PATHINFO_FILENAME), 80, '') ?: 'proposal';
         $slug = Str::slug(Str::limit($source->title ?? $proposal->title, 60, ''));
-        $route = fn (string $name) => Str::after(route($revision ? "proposals.revisions.{$name}" : "proposals.{$name}", $revision ? [$proposal, $revision] : [$proposal], false), '/api');
+        $route = fn (string $name) => Str::after(route($revision ? "proposals.revisions.{$name}" : "proposals.{$name}", $revision ? [$proposal, $revision] : [$proposal], false), '/api/v1');
 
         $candidates = [
             ['proposal', 'Proposal document', $source->file_path, self::safe($source->original_filename ?: "{$base}.docx"), $route('file')],

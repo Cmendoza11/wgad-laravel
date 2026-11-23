@@ -119,7 +119,7 @@ class GoogleSignInController extends Controller
     }
 
     /**
-     * GET /api/register/google: the Google name and e-mail for the sign-up step.
+     * GET /api/v1/register/google: the Google name and e-mail for the sign-up step.
      */
     public function profile(Request $request): JsonResponse
     {
@@ -130,7 +130,7 @@ class GoogleSignInController extends Controller
     }
 
     /**
-     * POST /api/register/google: create the (inactive) account linked to the Google account.
+     * POST /api/v1/register/google: create the (inactive) account linked to the Google account.
      */
     public function register(GoogleRegisterRequest $request): JsonResponse
     {

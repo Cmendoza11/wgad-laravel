@@ -15,7 +15,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->patchJson('/api/settings/profile', [
+            ->patchJson('/api/v1/settings/profile', [
                 'name' => 'Test User',
                 'email' => 'test@example.com',
             ])
@@ -34,7 +34,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->patchJson('/api/settings/profile', [
+            ->patchJson('/api/v1/settings/profile', [
                 'name' => 'Test User',
                 'email' => $user->email,
             ])
@@ -48,7 +48,7 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->deleteJson('/api/settings/profile', ['password' => 'password'])
+            ->deleteJson('/api/v1/settings/profile', ['password' => 'password'])
             ->assertStatus(405);
 
         $this->assertNotNull($user->fresh());
