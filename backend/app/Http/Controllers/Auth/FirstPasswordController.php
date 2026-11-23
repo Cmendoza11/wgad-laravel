@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * PUT /api/password/first: right after signing in with the one-time password, the user chooses their own.
+ * PUT /api/v1/password/first: right after signing in with the one-time password, the user chooses their own.
  * The current password is not asked again: the user has just entered it.
  */
 class FirstPasswordController extends Controller

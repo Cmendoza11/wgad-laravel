@@ -83,7 +83,7 @@ class RateLimitingTest extends TestCase
         $this->postJson(route('login'), ['email' => 'guess22@example.com', 'password' => 'wrong'])->assertTooManyRequests();
 
         $this->assertSame(1, AuditLog::where('action', 'rate_limited')->count());
-        $this->assertDatabaseHas('audit_logs', ['action' => 'rate_limited', 'details' => 'POST api/login']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'rate_limited', 'details' => 'POST api/v1/login']);
     }
 
     public function test_every_public_route_is_rate_limited()

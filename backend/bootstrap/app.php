@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
+        // Every API route is versioned: the web app's endpoints (routes/api.php, Sanctum session) and the public
+        // REST API (routes/api_v1.php, JWT) both live under /api/v1.
+        apiPrefix: 'api/v1',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         // The versioned REST API: every version has its own route file and URL prefix.

@@ -15,7 +15,7 @@ function sharedGet(url: string): Promise<AxiosResponse> {
 }
 
 /**
- * Load JSON from the API (`url` is relative to /api). Pass null to skip.
+ * Load JSON from the API (`url` is relative to /api/v1). Pass null to skip.
  * `reload()` refetches; `reload({ silent: true })` keeps the current data on screen while it loads.
  */
 export function useApi<T>(url: string | null) {

@@ -23,7 +23,7 @@ use App\Http\Controllers\Settings\WalkthroughController;
 use Illuminate\Support\Facades\Route;
 
 /*
-| JSON API for the React frontend (../frontend). Every route here is prefixed with /api and rate limited.
+| JSON API for the React frontend (../frontend). Every route here is prefixed with /api/v1 (bootstrap/app.php) and rate limited.
 | The frontend first calls GET /sanctum/csrf-cookie, then logs in; Sanctum keeps the session in a cookie.
 */
 

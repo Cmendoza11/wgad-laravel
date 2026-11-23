@@ -16,7 +16,7 @@ class WalkthroughController extends Controller
     public const TOURS = ['proponent', 'scorer', 'scorer-inbox', 'scoring-page', 'admin'];
 
     /**
-     * POST /api/walkthrough/{tour}/complete: finished or skipped, so it does not start by itself again.
+     * POST /api/v1/walkthrough/{tour}/complete: finished or skipped, so it does not start by itself again.
      */
     public function complete(Request $request, string $tour): JsonResponse
     {
@@ -30,7 +30,7 @@ class WalkthroughController extends Controller
     }
 
     /**
-     * DELETE /api/walkthrough: show every tour again (or only ?tour=…), from the start.
+     * DELETE /api/v1/walkthrough: show every tour again (or only ?tour=…), from the start.
      */
     public function reset(Request $request): JsonResponse
     {

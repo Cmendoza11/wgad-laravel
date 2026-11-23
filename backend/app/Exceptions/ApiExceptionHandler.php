@@ -33,12 +33,13 @@ class ApiExceptionHandler
     ];
 
     /**
-     * Registered in bootstrap/app.php. Returns null for requests outside /api/v1, which keep Laravel's own format
-     * (the React app relies on it).
+     * Registered in bootstrap/app.php. Returns null for requests outside /api/v1, and for the web app's own endpoints
+     * (routes/api.php, also under /api/v1), which keep Laravel's own format because the React app relies on it.
+     * The public REST API's routes are named api.v1.*; a URL that matches no route gets the standard format too.
      */
     public function __invoke(Throwable $e, Request $request): ?JsonResponse
     {
-        if (! $request->is('api/v1', 'api/v1/*')) {
+        if (! $request->is('api/v1', 'api/v1/*') || self::isWebAppRoute($request)) {
             return null;
         }
 
@@ -49,6 +50,16 @@ class ApiExceptionHandler
         }
 
         return $this->error($this->handleGeneric($e));
+    }
+
+    /**
+     * A named route that is not part of the public REST API: one of the React app's endpoints.
+     */
+    private static function isWebAppRoute(Request $request): bool
+    {
+        $name = $request->route()?->getName();
+
+        return is_string($name) && ! str_starts_with($name, 'api.v1.');
     }
 
     /**
