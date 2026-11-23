@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\NotificationController;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Services\Gad\ScorerAssignment;
@@ -98,7 +99,7 @@ class AuthenticatedSessionController extends Controller
     }
 
     /**
-     * @return array{user: User, notifications: array{unread: int, items: mixed}}
+     * @return array{user: User, notifications: array{unread: int, by_path: array<string, int>, items: mixed}}
      */
     public static function payload(User $user): array
     {
@@ -114,6 +115,8 @@ class AuthenticatedSessionController extends Controller
             ],
             'notifications' => [
                 'unread' => $user->unreadNotifications()->count(),
+                // Unread notifications per page they link to, for the badges in the sidebar.
+                'by_path' => NotificationController::unreadByPath($user),
                 'items' => $user->notifications()->latest()->limit(8)->get()->map(fn ($n) => [
                     'id' => $n->id,
                     'title' => $n->data['title'] ?? '',

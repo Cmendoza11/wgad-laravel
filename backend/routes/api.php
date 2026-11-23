@@ -61,6 +61,7 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
     Route::delete('walkthrough', [WalkthroughController::class, 'reset'])->name('walkthrough.reset');
 
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('notifications/read-path', [NotificationController::class, 'readPath'])->name('notifications.read-path');
     Route::post('notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
     Route::middleware('throttle:downloads')->group(function () {

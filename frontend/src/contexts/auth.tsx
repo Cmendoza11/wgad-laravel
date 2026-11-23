@@ -4,6 +4,8 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 
 interface Notifications {
     unread: number;
+    /** Unread notifications per page path they link to (for the sidebar badges). */
+    by_path?: Record<string, number>;
     items: AppNotification[];
 }
 
