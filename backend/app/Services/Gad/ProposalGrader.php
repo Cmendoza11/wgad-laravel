@@ -81,10 +81,28 @@ class ProposalGrader
             ]);
         }
 
+        $previous = $proposal->scores()->where('question_id', $question->id)->value('score');
+
         $proposal->scores()->updateOrCreate(
             ['question_id' => $question->id],
             ['score' => $score, 'comment' => $comment, 'scorer_id' => $scorer->id],
         );
+
+        // The proposal's history shows every score change (saving only a comment is not one).
+        $old = $previous === null ? null : (float) $previous;
+        if ($old !== $score) {
+            Audit::log(
+                'score_changed',
+                'Item '.ProposalHistory::itemLabel($question->item_code).': '.self::scoreText($old).' → '.self::scoreText($score),
+                $proposal,
+                $scorer->id,
+            );
+        }
+    }
+
+    private static function scoreText(?float $score): string
+    {
+        return $score === null ? 'not scored' : rtrim(rtrim(number_format($score, 2, '.', ''), '0'), '.');
     }
 
     /**

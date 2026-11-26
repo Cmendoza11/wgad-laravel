@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\ProposalFileController;
+use App\Http\Controllers\ProposalHistoryController;
 use App\Http\Controllers\Scorer\DeletedProposalController;
 use App\Http\Controllers\Scorer\ProposalInboxController;
 use App\Http\Controllers\Scorer\ScoredProposalController;
@@ -76,6 +77,7 @@ Route::middleware(['auth:sanctum', 'active', 'password.set'])->group(function ()
         });
     });
     Route::get('proposals/{proposal}/results', [ScoringController::class, 'results'])->name('proposals.results');
+    Route::get('proposals/{proposal}/history', ProposalHistoryController::class)->name('proposals.history');
 
     Route::middleware('role:sender')->prefix('sender')->name('sender.')->group(function () {
         Route::get('proposals', [SenderProposalController::class, 'index'])->name('proposals.index');
