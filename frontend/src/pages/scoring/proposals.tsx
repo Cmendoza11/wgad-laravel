@@ -20,7 +20,22 @@ import { api, apiUrl, errorMessage, validationErrors } from '@/lib/api';
 import { formatDate, formatPeso, formatScore, MAX_TOTAL, stageLabels } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type Office, type Paginated, type Proposal, type ProposalStage } from '@/types';
-import { ArrowLeft, Check, ChevronDown, ExternalLink, FileText, ListChecks, LoaderCircle, PenLine, Send, UserRound, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    CheckCheck,
+    ClipboardCheck,
+    ExternalLink,
+    FileText,
+    Inbox,
+    ListChecks,
+    LoaderCircle,
+    type LucideIcon,
+    PenLine,
+    Send,
+    UserRound,
+    X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -64,14 +79,25 @@ const stageInfo: Record<ProposalStage, string> = {
     rejected: 'Sent back to the proponent with a reason; they can submit a revision.',
 };
 
+/** One icon per status, so the status cards show no numbers besides their counts. */
+const stageIcons: Record<ProposalStage, LucideIcon> = {
+    pending: Inbox,
+    accepted: CheckCheck,
+    now_scoring: PenLine,
+    scored: ClipboardCheck,
+    finished: Send,
+    rejected: X,
+};
+
 const sortOptions = [
     { value: 'oldest', label: 'Oldest submission first' },
     { value: 'title', label: 'Title A–Z' },
 ];
 
 /**
- * The scorer's "Proposals", grouped by stage in the order of the review (pending → accepted → now scoring → scored
- * → finished, and rejected apart). Each group loads its own page; each row opens a review modal with the actions.
+ * The scorer's "Proposals": one status card per stage in the order of the review (pending → accepted → now scoring →
+ * scored → finished, and rejected apart). The chosen card lists that stage's proposals with their progress and
+ * actions; each row opens a review modal.
  */
 export default function ScorerProposals() {
     const { filters, setFilter } = useFilters<Filters>();
@@ -82,10 +108,13 @@ export default function ScorerProposals() {
         .map(([stage, page]) => `&pages[${stage}]=${page}`)
         .join('');
     // The whole page in one request: a small page of every stage, the counts and the lookups.
-    const { data: meta, error, reload } = useApi<BoardData>(`/scoring/proposals/board?per_page=5${shared ? `&${shared}` : ''}${pageQuery}`);
+    const { data: meta, error, reload } = useApi<BoardData>(`/scoring/proposals/board?per_page=10${shared ? `&${shared}` : ''}${pageQuery}`);
 
     useEffect(() => setPages({}), [shared]);
     const [open, setOpen] = useState<Proposal | null>(null);
+    // The status tab whose proposals are listed: chosen by the scorer, else the first stage that has work in it.
+    const [chosenStage, setActiveStage] = useState<ProposalStage | null>(null);
+    const activeStage: ProposalStage = chosenStage ?? [...pipeline, 'rejected' as const].find((stage) => (meta?.counts[stage] ?? 0) > 0) ?? 'pending';
     const [selected, setSelected] = useState<Proposal[]>([]);
     const [transferring, setTransferring] = useState<Proposal[] | null>(null);
 
@@ -101,43 +130,55 @@ export default function ScorerProposals() {
                     title="Proposals"
                     description={
                         meta?.canDistribute
-                            ? 'Grouped by where each proposal is in the review. Accept or reject new ones, and tick proposals to pass them to other scorers.'
-                            : 'Grouped by where each proposal is in the review. Open a pending proposal to accept or reject it.'
+                            ? 'Choose a status to list its proposals. Accept or reject new ones, and tick proposals to pass them to other scorers.'
+                            : 'Choose a status to list its proposals. Open a pending proposal to accept or reject it.'
                     }
                 />
 
                 <Card className="gap-0 py-0">
-                    <ol className="grid grid-cols-2 gap-y-4 px-5 py-4 sm:grid-cols-6" aria-label="Review stages">
-                        {[...pipeline, 'rejected' as const].map((stage, index) => {
+                    <div role="tablist" aria-label="Review stages" className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-6">
+                        {[...pipeline, 'rejected' as const].map((stage) => {
+                            const Icon = stageIcons[stage];
                             const rejected = stage === 'rejected';
+                            const active = stage === activeStage;
                             return (
-                                <li key={stage} className="relative">
-                                    {!rejected && index < pipeline.length - 1 && (
-                                        <span
-                                            aria-hidden
-                                            className="bg-border absolute top-4 left-[calc(50%+1.25rem)] hidden h-px w-[calc(100%-2.5rem)] sm:block"
-                                        />
+                                <button
+                                    key={stage}
+                                    type="button"
+                                    role="tab"
+                                    id={`tab-${stage}`}
+                                    aria-selected={active}
+                                    aria-controls="stage-panel"
+                                    onClick={() => setActiveStage(stage)}
+                                    className={cn(
+                                        'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                                        active
+                                            ? rejected
+                                                ? 'border-red-400 bg-red-50 ring-1 ring-red-400 dark:border-red-700 dark:bg-red-950/60 dark:ring-red-700'
+                                                : 'border-primary bg-primary/10 ring-primary ring-1'
+                                            : 'hover:bg-muted/50 bg-background',
                                     )}
-                                    <a href={`#stage-${stage}`} className="group flex flex-col items-center gap-1.5 text-center">
-                                        <span
-                                            className={cn(
-                                                'flex size-8 items-center justify-center rounded-full border text-sm font-semibold transition-colors',
-                                                rejected
-                                                    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300'
-                                                    : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground',
-                                            )}
-                                        >
-                                            {rejected ? <X className="size-4" /> : index + 1}
-                                        </span>
-                                        <span className="text-xs font-medium">{stageLabels[stage]}</span>
-                                        <span className="text-muted-foreground text-lg leading-none font-semibold tabular-nums">
-                                            {meta?.counts[stage] ?? '–'}
-                                        </span>
-                                    </a>
-                                </li>
+                                >
+                                    <span
+                                        className={cn(
+                                            'flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold',
+                                            rejected
+                                                ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300'
+                                                : active
+                                                  ? 'border-primary bg-primary text-primary-foreground'
+                                                  : 'border-primary/30 bg-primary/10 text-primary',
+                                        )}
+                                    >
+                                        <Icon className="size-4" />
+                                    </span>
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-xs font-medium">{stageLabels[stage]}</span>
+                                        <span className="block text-xl leading-tight font-semibold tabular-nums">{meta?.counts[stage] ?? '–'}</span>
+                                    </span>
+                                </button>
                             );
                         })}
-                    </ol>
+                    </div>
                     <div className="bg-muted/30 border-t px-5 py-3">
                         <FilterBar>
                             <SearchInput value={filters.search} onSearch={(v) => setFilter('search', v)} placeholder="Search title or proponent" />
@@ -159,21 +200,19 @@ export default function ScorerProposals() {
 
                 {!meta && <PageState error={error} onRetry={() => reload()} />}
 
-                {meta &&
-                    [...pipeline, 'rejected' as const].map((stage, index) => (
-                        <StageSection
-                            key={stage}
-                            stage={stage}
-                            step={stage === 'rejected' ? null : index + 1}
-                            group={meta.groups[stage]}
-                            leafCount={meta.leafCount}
-                            canDistribute={meta.canDistribute}
-                            selected={selected}
-                            onToggle={toggle}
-                            onOpen={setOpen}
-                            onPage={(page) => setPages((p) => ({ ...p, [stage]: page }))}
-                        />
-                    ))}
+                {meta && (
+                    <StageSection
+                        key={activeStage}
+                        stage={activeStage}
+                        group={meta.groups[activeStage]}
+                        leafCount={meta.leafCount}
+                        canDistribute={meta.canDistribute}
+                        selected={selected}
+                        onToggle={toggle}
+                        onOpen={setOpen}
+                        onPage={(page) => setPages((p) => ({ ...p, [activeStage]: page }))}
+                    />
+                )}
 
                 {meta?.canDistribute && selected.length > 0 && (
                     <div className="bg-background/95 sticky bottom-4 z-20 mx-auto flex items-center gap-3 rounded-full border px-4 py-2 shadow-lg backdrop-blur">
@@ -211,12 +250,10 @@ export default function ScorerProposals() {
 }
 
 /**
- * One stage of the review, with its own page of proposals. Every stage uses the same fixed columns, so the rows
- * line up from one group to the next.
+ * The proposals of the chosen status, with their progress and actions. Every stage uses the same fixed columns.
  */
 function StageSection({
     stage,
-    step,
     group,
     leafCount,
     canDistribute,
@@ -226,7 +263,6 @@ function StageSection({
     onPage,
 }: {
     stage: ProposalStage;
-    step: number | null;
     group: Paginated<Proposal>;
     leafCount: number;
     canDistribute: boolean;
@@ -236,45 +272,33 @@ function StageSection({
     onPage: (page: number) => void;
 }) {
     const user = useUser();
-    const [collapsed, setCollapsed] = useState(stage === 'finished' || stage === 'rejected');
-
+    const Icon = stageIcons[stage];
     const total = group.total;
     const empty = total === 0;
     const rows = group.data;
     const isSelected = (p: Proposal) => selected.some((x) => x.id === p.id);
-    const showRows = !collapsed && !empty;
 
     return (
-        <Card id={`stage-${stage}`} className="scroll-mt-20 gap-0 overflow-hidden py-0">
-            <button
-                type="button"
-                onClick={() => !empty && setCollapsed((c) => !c)}
-                aria-expanded={showRows}
-                disabled={empty}
-                className="hover:bg-muted/40 flex w-full items-center gap-3 px-5 py-3 text-left transition-colors disabled:cursor-default disabled:hover:bg-transparent"
-            >
-                {step !== null ? (
-                    <span className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold">
-                        {step}
-                    </span>
-                ) : (
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">
-                        <X className="size-4" />
-                    </span>
-                )}
+        <Card id="stage-panel" role="tabpanel" aria-labelledby={`tab-${stage}`} className="gap-0 overflow-hidden py-0">
+            <div className="flex w-full items-center gap-3 px-5 py-3">
+                <span
+                    className={cn(
+                        'flex size-7 shrink-0 items-center justify-center rounded-full',
+                        stage === 'rejected' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-primary/10 text-primary',
+                    )}
+                >
+                    <Icon className="size-4" />
+                </span>
                 <span className="font-semibold">{stageLabels[stage]}</span>
                 <span className="bg-muted rounded-full px-2 py-0.5 text-xs font-medium tabular-nums">{total}</span>
                 <span className="text-muted-foreground hidden truncate text-sm md:inline">· {stageInfo[stage]}</span>
-                <span className="ml-auto">
-                    {empty ? (
-                        <span className="text-muted-foreground text-xs">None</span>
-                    ) : (
-                        <ChevronDown className={cn('text-muted-foreground size-4 transition-transform', collapsed && '-rotate-90')} />
-                    )}
-                </span>
-            </button>
+            </div>
 
-            {showRows && (
+            {empty && (
+                <p className="text-muted-foreground border-t px-5 py-10 text-center text-sm">No {stageLabels[stage].toLowerCase()} proposals.</p>
+            )}
+
+            {!empty && (
                 <div className="border-t">
                     {
                         <>

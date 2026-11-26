@@ -1,8 +1,10 @@
 import { DocumentViewer } from '@/components/document-viewer';
+import { outlineSections } from '@/lib/doc-outline';
+import { formatItemCode } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type DocSection } from '@/types';
-import { ChevronRight, MessageSquareText } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, ClipboardList, MessageSquareText, PenLine } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type View = 'document' | 'sections' | 'lines' | 'comments';
 
@@ -27,24 +29,28 @@ interface Props {
  */
 export function DocumentPanel({ url, mimeType, filename, sections, comments, focus }: Props) {
     const [view, setView] = useState<View>(sections.length ? 'sections' : 'document');
-    const [open, setOpen] = useState<Set<number>>(() => new Set(sections.slice(0, 3).map((s) => s.number)));
+    // Project details, one item per subheading, and the signatories (display only; section numbers are kept).
+    const outline = useMemo(() => outlineSections(sections), [sections]);
+    const [open, setOpen] = useState<Set<string>>(() => new Set(outline.slice(0, 3).map((item) => item.key)));
     const container = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (!focus) return;
+        const item = outline.find((i) => i.sections.includes(focus.section));
+        if (!item) return;
         setView('sections');
-        setOpen((o) => new Set(o).add(focus.section));
-        // wait for the section to render expanded before scrolling to it
+        setOpen((o) => new Set(o).add(item.key));
+        // wait for the item to render expanded before scrolling to it
         requestAnimationFrame(() => {
-            container.current?.querySelector(`#doc-section-${focus.section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            container.current?.querySelector(`#doc-item-${item.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
-    }, [focus]);
+    }, [focus, outline]);
 
-    const toggle = (n: number) =>
+    const toggle = (key: string) =>
         setOpen((o) => {
             const next = new Set(o);
-            if (next.has(n)) next.delete(n);
-            else next.add(n);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
             return next;
         });
 
@@ -64,7 +70,7 @@ export function DocumentPanel({ url, mimeType, filename, sections, comments, foc
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
                 <p className="text-muted-foreground min-w-0 truncate text-xs">
                     <span className="text-foreground font-medium">{filename}</span>
-                    {sections.length > 0 && ` · ${sections.length} sections detected`}
+                    {outline.length > 0 && ` · ${outline.length} sections`}
                 </p>
                 <div className="bg-muted flex rounded-md p-0.5" role="tablist" aria-label="Document view">
                     {views.map((v) => (
@@ -95,32 +101,55 @@ export function DocumentPanel({ url, mimeType, filename, sections, comments, foc
 
                 {view === 'sections' && (
                     <ol className="divide-y">
-                        {sections.map((s) => {
-                            const isOpen = open.has(s.number);
+                        {outline.map((item, index) => {
+                            const isOpen = open.has(item.key);
+                            const label =
+                                item.kind === 'details' ? (
+                                    <ClipboardList className="size-3.5" />
+                                ) : item.kind === 'signatories' ? (
+                                    <PenLine className="size-3.5" />
+                                ) : (
+                                    outline.slice(0, index + 1).filter((i) => i.kind === 'section').length
+                                );
                             return (
-                                <li key={s.number} id={`doc-section-${s.number}`} className="scroll-mt-2">
+                                <li key={item.key} id={`doc-item-${item.key}`} className="scroll-mt-2">
                                     <button
                                         type="button"
-                                        onClick={() => toggle(s.number)}
+                                        onClick={() => toggle(item.key)}
                                         aria-expanded={isOpen}
                                         className="hover:bg-accent/50 flex w-full items-center gap-2 px-3 py-2 text-left"
                                     >
                                         <ChevronRight
                                             className={cn('text-muted-foreground size-4 shrink-0 transition-transform', isOpen && 'rotate-90')}
                                         />
-                                        <span className="bg-secondary rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums">{s.number}</span>
-                                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.title}</span>
+                                        <span
+                                            className={cn(
+                                                'flex h-5 min-w-5 items-center justify-center rounded px-1.5 text-xs font-semibold tabular-nums',
+                                                item.kind === 'section' ? 'bg-secondary' : 'bg-primary/10 text-primary',
+                                            )}
+                                        >
+                                            {label}
+                                        </span>
+                                        <span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.title}>
+                                            {item.title}
+                                        </span>
                                         <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                                            {s.line_count} {s.line_count === 1 ? 'line' : 'lines'}
+                                            {item.lines.length} {item.lines.length === 1 ? 'line' : 'lines'}
                                         </span>
                                     </button>
-                                    {isOpen && s.lines.length > 0 && (
+                                    {isOpen && item.lines.length > 0 && (
                                         <div className="space-y-1.5 px-3 pb-3 pl-12 text-sm leading-relaxed">
-                                            {s.lines.map((line, i) => (
-                                                <p key={i} className="break-words">
-                                                    {line}
-                                                </p>
-                                            ))}
+                                            {item.lines.map((line, i) =>
+                                                line.heading ? (
+                                                    <p key={i} className="pt-1.5 font-semibold break-words">
+                                                        {line.text}
+                                                    </p>
+                                                ) : (
+                                                    <p key={i} className="break-words">
+                                                        {line.text}
+                                                    </p>
+                                                ),
+                                            )}
                                         </div>
                                     )}
                                 </li>
@@ -149,7 +178,9 @@ export function DocumentPanel({ url, mimeType, filename, sections, comments, foc
                         <ul className="divide-y">
                             {withComments.map((c) => (
                                 <li key={c.itemCode} className="space-y-1 px-3 py-3 text-sm">
-                                    <span className="bg-secondary rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums">Item {c.itemCode}</span>
+                                    <span className="bg-secondary rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums">
+                                        Item {formatItemCode(c.itemCode)}
+                                    </span>
                                     {c.comment && <p className="whitespace-pre-line">{c.comment}</p>}
                                     {c.recommendation && (
                                         <p className="text-muted-foreground">

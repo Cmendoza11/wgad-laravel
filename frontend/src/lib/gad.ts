@@ -43,6 +43,11 @@ export function needsRevision(rating: GadRating | null): boolean {
     return rating === 'invisible' || rating === 'conditional_pass';
 }
 
+/** Checklist item numbers as the HGDG GAD Score Form prints them: main items "1.0" … "10.0", sub-items "3.1". */
+export function formatItemCode(code: string): string {
+    return /^\d+$/.test(code) ? `${code}.0` : code;
+}
+
 export function formatScore(value: number | null | undefined): string {
     if (value === null || value === undefined) return '—';
     return String(Math.round(Number(value) * 100) / 100);

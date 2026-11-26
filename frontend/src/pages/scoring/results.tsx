@@ -7,7 +7,7 @@ import { useUser } from '@/contexts/auth';
 import { useApi } from '@/hooks/use-api';
 import { useAppInfo } from '@/hooks/use-app-info';
 import { apiUrl } from '@/lib/api';
-import { formatDate, formatPeso, formatScore, statusLabels } from '@/lib/gad';
+import { formatDate, formatItemCode, formatPeso, formatScore, statusLabels } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type GadRating, type Proposal } from '@/types';
 import { ArrowLeft, FileSpreadsheet, Printer } from 'lucide-react';
@@ -227,7 +227,7 @@ export default function EvaluationResults() {
                                         key={r.id}
                                         className={cn('border-b align-top print:break-inside-avoid', !r.is_leaf && 'bg-muted/50 font-medium')}
                                     >
-                                        <td className={cn('py-2 pr-3 tabular-nums', r.parent_code && 'pl-3')}>{r.item_code}</td>
+                                        <td className={cn('py-2 pr-3 tabular-nums', r.parent_code && 'pl-3')}>{formatItemCode(r.item_code)}</td>
                                         <td className="py-2 pr-3">
                                             <p className="whitespace-pre-line">{r.question_text}</p>
                                             {r.is_leaf && (r.comment || r.ai_recommendation) && (
