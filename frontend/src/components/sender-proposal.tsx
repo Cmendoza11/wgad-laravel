@@ -1,5 +1,6 @@
 import { EvaluationDownloads, GadRemark } from '@/components/gad-remark';
 import InputError from '@/components/input-error';
+import { ProposalHistory } from '@/components/proposal-history';
 import { ProposalProgress } from '@/components/proposal-progress';
 import { RatingBadge, StageBadge, StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,7 @@ import { apiUrl } from '@/lib/api';
 import { formatBytes, formatDate, formatPeso, formatScore, MAX_TOTAL, needsRevision } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type Proposal } from '@/types';
-import { ChevronRight, Download, FilePen, FileText, History, ListChecks, LoaderCircle, Undo2, Upload } from 'lucide-react';
+import { ChevronRight, Clock, Download, FilePen, FileText, History, ListChecks, LoaderCircle, Undo2, Upload } from 'lucide-react';
 import { type DragEvent, type FormEventHandler, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -178,8 +179,26 @@ export function ProposalItem({
                 </div>
             )}
 
+            <HistoryToggle proposal={p} />
             {p.revisions && p.revisions.length > 0 && <RevisionHistory proposal={p} />}
         </li>
+    );
+}
+
+/** The proposal's history (submitted, accepted, returned, revised...), loaded when opened. */
+function HistoryToggle({ proposal }: { proposal: Proposal }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <Collapsible open={open} onOpenChange={setOpen} className="mt-3">
+            <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs font-medium">
+                <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+                <Clock className="size-3.5" /> History
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+                {open && <ProposalHistory proposalId={proposal.id} version={`${proposal.status}-${proposal.revision}`} className="mt-3 pl-2" />}
+            </CollapsibleContent>
+        </Collapsible>
     );
 }
 

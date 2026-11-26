@@ -1,4 +1,5 @@
 import { DocumentViewer } from '@/components/document-viewer';
+import { ProposalHistory } from '@/components/proposal-history';
 import { outlineSections } from '@/lib/doc-outline';
 import { formatItemCode } from '@/lib/gad';
 import { cn } from '@/lib/utils';
@@ -6,7 +7,7 @@ import { type DocSection } from '@/types';
 import { ChevronRight, ClipboardList, MessageSquareText, PenLine } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type View = 'document' | 'sections' | 'lines' | 'comments';
+type View = 'document' | 'sections' | 'lines' | 'comments' | 'history';
 
 export interface PanelComment {
     itemCode: string;
@@ -22,12 +23,16 @@ interface Props {
     comments: PanelComment[];
     /** Section to reveal; the nonce lets the same section be revealed twice in a row. */
     focus: { section: number; nonce: number } | null;
+    /** Shows the proposal's history in its own tab; `historyVersion` reloads it after a change. */
+    proposalId?: number;
+    historyVersion?: string;
 }
 
 /**
- * The proposal in four views: the rendered file, its detected sections, numbered lines, and the scoring comments.
+ * The proposal in five views: the rendered file, its detected sections, numbered lines, the scoring comments, and
+ * the proposal's history.
  */
-export function DocumentPanel({ url, mimeType, filename, sections, comments, focus }: Props) {
+export function DocumentPanel({ url, mimeType, filename, sections, comments, focus, proposalId, historyVersion }: Props) {
     const [view, setView] = useState<View>(sections.length ? 'sections' : 'document');
     // Project details, one item per subheading, and the signatories (display only; section numbers are kept).
     const outline = useMemo(() => outlineSections(sections), [sections]);
@@ -59,6 +64,7 @@ export function DocumentPanel({ url, mimeType, filename, sections, comments, foc
         { id: 'sections', label: 'Sections', disabled: !sections.length },
         { id: 'lines', label: 'Lines', disabled: !sections.length },
         { id: 'comments', label: 'Comments' },
+        ...(proposalId !== undefined ? [{ id: 'history' as const, label: 'History' }] : []),
     ];
 
     // line numbers run continuously across sections
@@ -166,6 +172,10 @@ export function DocumentPanel({ url, mimeType, filename, sections, comments, foc
                             ))}
                         </tbody>
                     </table>
+                )}
+
+                {view === 'history' && proposalId !== undefined && (
+                    <ProposalHistory proposalId={proposalId} version={historyVersion} className="p-4" />
                 )}
 
                 {view === 'comments' &&

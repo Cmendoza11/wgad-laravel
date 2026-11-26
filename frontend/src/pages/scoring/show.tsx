@@ -22,6 +22,7 @@ import { type AiItem, type AiState, type DocSection, type GadRating, type Propos
 import { type AxiosResponse } from 'axios';
 import {
     AlertTriangle,
+    ArrowDown,
     Bot,
     Check,
     CheckCheck,
@@ -452,6 +453,8 @@ function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; a
                         sections={sections}
                         comments={panelComments}
                         focus={focus}
+                        proposalId={proposal.id}
+                        historyVersion={`${proposal.status}-${summary.total}-${summary.scoredCount}`}
                     />
                 </section>
 
@@ -766,61 +769,85 @@ function AiPanel({
     );
 }
 
+/**
+ * Where the checklist stands, in three states only: scored, an AI suggestion waiting for the scorer, not scored yet.
+ * Each chip jumps to its item; "Next to score" jumps to the first item without a score.
+ */
 function CriteriaOverview({ leaves, ai, scores }: { leaves: ScoringQuestion[]; ai: AiState; scores: SavedScores }) {
-    const state = (q: ScoringQuestion) => {
-        const saved = scores[q.id]?.score ?? null;
-        const item = ai.items[q.id];
-        if (saved !== null) return item?.status === 'scored' && !same(saved, item.ai_score) ? 'overridden' : 'final';
-        return item?.status ?? 'none';
+    const state = (q: ScoringQuestion): 'done' | 'review' | 'todo' => {
+        if ((scores[q.id]?.score ?? null) !== null) return 'done';
+        return ai.items[q.id]?.status === 'scored' ? 'review' : 'todo';
+    };
+    const done = leaves.filter((q) => state(q) === 'done').length;
+    const review = leaves.filter((q) => state(q) === 'review').length;
+    const next = leaves.find((q) => state(q) !== 'done');
+    const pct = leaves.length ? Math.round((done / leaves.length) * 100) : 0;
+
+    const styles = {
+        done: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100',
+        review: 'border-blue-300 bg-background text-blue-800 border-dashed dark:border-blue-700 dark:text-blue-200',
+        todo: 'bg-background text-muted-foreground',
     };
 
-    const styles: Record<string, string> = {
-        final: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100',
-        overridden: 'border-violet-300 bg-violet-50 text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100',
-        scored: 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100',
-        scoring: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100',
-        failed: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100',
-        pending: 'text-muted-foreground',
-        none: 'text-muted-foreground',
-    };
-
-    const legend = [
-        ['final', 'Accepted'],
-        ['overridden', 'Overridden'],
-        ['scored', 'AI scored, needs review'],
-        ['scoring', 'Scoring'],
-        ['failed', 'Failed'],
-        ['pending', 'Not scored'],
-    ];
+    const jump = (q: ScoringQuestion) => document.getElementById(`criterion-${q.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     return (
-        <div className="rounded-lg border p-4">
-            <p className="mb-2 text-sm font-medium">Criteria overview</p>
-            <div className="flex flex-wrap gap-1.5">
+        <div className="rounded-xl border-2 p-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="text-sm font-semibold">Checklist progress</p>
+                <span className="text-muted-foreground text-xs tabular-nums">
+                    {done} of {leaves.length} scored{review > 0 && ` · ${review} AI suggestion${review === 1 ? '' : 's'} to review`}
+                </span>
+                {next ? (
+                    <Button size="sm" variant="outline" className="ml-auto" onClick={() => jump(next)}>
+                        <ArrowDown className="size-4" /> Next to score: {formatItemCode(next.item_code)}
+                    </Button>
+                ) : (
+                    <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="size-4" /> All items scored
+                    </span>
+                )}
+            </div>
+            <div className="bg-muted mt-3 h-1.5 overflow-hidden rounded-full" aria-hidden>
+                <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
                 {leaves.map((q) => {
                     const s = state(q);
+                    const busy = ai.items[q.id]?.status === 'scoring';
                     return (
-                        <a
+                        <button
                             key={q.id}
-                            href={`#criterion-${q.id}`}
-                            title={`Item ${formatItemCode(q.item_code)}`}
+                            type="button"
+                            onClick={() => jump(q)}
+                            title={`Item ${formatItemCode(q.item_code)}: ${s === 'done' ? 'scored' : s === 'review' ? 'AI suggestion to review' : 'not scored yet'}`}
                             className={cn(
-                                'inline-flex min-w-11 items-center justify-center gap-1 rounded border px-1.5 py-1 text-xs font-semibold tabular-nums',
+                                'inline-flex min-w-12 items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-xs font-semibold tabular-nums transition-colors hover:brightness-95',
                                 styles[s],
                             )}
                         >
-                            {s === 'scoring' && <LoaderCircle className="size-3 animate-spin" />}
+                            {busy ? (
+                                <LoaderCircle className="size-3 animate-spin" />
+                            ) : s === 'done' ? (
+                                <Check className="size-3" />
+                            ) : (
+                                s === 'review' && <Sparkles className="size-3" />
+                            )}
                             {formatItemCode(q.item_code)}
-                        </a>
+                        </button>
                     );
                 })}
             </div>
-            <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                {legend.map(([key, label]) => (
-                    <span key={key} className="inline-flex items-center gap-1">
-                        <span className={cn('size-2.5 rounded-sm border', styles[key])} /> {label}
-                    </span>
-                ))}
+            <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1">
+                    <Check className="size-3 text-emerald-600" /> Scored
+                </span>
+                <span className="inline-flex items-center gap-1">
+                    <Sparkles className="size-3 text-blue-600" /> AI suggestion to review
+                </span>
+                <span className="inline-flex items-center gap-1">
+                    <span className="size-2.5 rounded-sm border" /> Not scored yet
+                </span>
             </div>
         </div>
     );

@@ -89,10 +89,10 @@ export const TOURS: Record<TourId, Tour> = {
                 body: 'You review proposals from proponents and score them with the HGDG Project Design checklist. Here is where everything is.',
             },
             {
-                target: menuGroup('evaluation'),
+                target: menuGroup('inbox'),
                 mobileTarget: menuButton,
                 title: 'Your menu',
-                body: 'Proposals: new ones to accept or reject. To score: the ones you accepted. Scored proposals and Recently deleted keep your history. Team review shows work shared with other scorers.',
+                body: 'Inbox: new proposals to accept or reject (and Team review, for work shared with other scorers). Scoring: the ones you accepted and the ones you returned. Archive: Recently deleted.',
             },
             {
                 target: '[data-tour="toscore-list"]',

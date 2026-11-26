@@ -53,24 +53,32 @@ const navByRole: Record<Role, NavGroup[]> = {
             ],
         },
     ],
+    // Sub-categories in the order of the work: what comes in, the scoring, then what is kept.
     scorer: [
         {
-            title: 'Evaluation',
+            title: 'Inbox',
+            items: [{ title: 'Proposals', url: '/scoring/proposals', icon: Inbox }],
+        },
+        {
+            title: 'Scoring',
             items: [
-                { title: 'Proposals', url: '/scoring/proposals', icon: Inbox },
                 { title: 'To score', url: '/scoring', icon: ClipboardCheck },
                 { title: 'Scored proposals', url: '/scoring/history', icon: CheckCircle2 },
-                { title: 'Recently deleted', url: '/scoring/deleted', icon: Trash2 },
             ],
+        },
+        {
+            title: 'Archive',
+            items: [{ title: 'Recently deleted', url: '/scoring/deleted', icon: Trash2 }],
         },
     ],
     sender: [
         {
-            title: 'Proposals',
-            items: [
-                { title: 'My Proposals', url: '/sender', icon: Send },
-                { title: 'Submitted Proposals', url: '/sender/proposals', icon: FileStack },
-            ],
+            title: 'Submit',
+            items: [{ title: 'My Proposals', url: '/sender', icon: Send }],
+        },
+        {
+            title: 'Records',
+            items: [{ title: 'Submitted Proposals', url: '/sender/proposals', icon: FileStack }],
         },
     ],
 };
@@ -84,7 +92,8 @@ function navFor(role: Role, isMainScorer: boolean): NavGroup[] {
         return groups;
     }
 
-    return groups.map((group, index) => (index === 0 ? { ...group, items: [group.items[0], teamReview, ...group.items.slice(1)] } : group));
+    // Team review sits in the Inbox, under the proposals the main scorer shares out.
+    return groups.map((group, index) => (index === 0 ? { ...group, items: [...group.items, teamReview] } : group));
 }
 
 export function AppSidebar() {
