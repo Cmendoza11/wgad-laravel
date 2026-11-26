@@ -16,7 +16,7 @@ import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import { api, apiUrl, errorMessage } from '@/lib/api';
-import { formatDate, formatPeso, formatScore, MAX_TOTAL, ratingLabels } from '@/lib/gad';
+import { formatDate, formatItemCode, formatPeso, formatScore, MAX_TOTAL, ratingLabels } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type AiItem, type AiState, type DocSection, type GadRating, type Proposal } from '@/types';
 import { type AxiosResponse } from 'axios';
@@ -234,7 +234,7 @@ function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; a
 
     const accept = async (question: ScoringQuestion) => {
         const ok = await confirm({
-            title: `Use the WGAD Assistant's score for item ${question.item_code}?`,
+            title: `Use the WGAD Assistant's score for item ${formatItemCode(question.item_code)}?`,
             description: 'Its suggested score and reason become your score and comment for this item. You can still change them.',
             confirmLabel: 'Use suggestion',
         });
@@ -243,7 +243,7 @@ function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; a
 
     const reset = async (question: ScoringQuestion) => {
         const ok = await confirm({
-            title: `Clear your score for item ${question.item_code}?`,
+            title: `Clear your score for item ${formatItemCode(question.item_code)}?`,
             description: 'Your score and comment for this item are discarded.',
             confirmLabel: 'Clear',
             tone: 'destructive',
@@ -289,7 +289,7 @@ function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; a
     };
     const rerunItem = async (question: ScoringQuestion) => {
         const ok = await confirm({
-            title: `Ask the WGAD Assistant again for item ${question.item_code}?`,
+            title: `Ask the WGAD Assistant again for item ${formatItemCode(question.item_code)}?`,
             description: 'Its previous suggestion for this item is replaced. Your own score is kept.',
             confirmLabel: 'Ask again',
         });
@@ -542,22 +542,50 @@ function ScoringWorkspace({ data, applyState, onReload }: { data: ScoringData; a
                                 onShowSection={(section) => setFocus({ section, nonce: Date.now() })}
                             />
                         ) : (
-                            <article key={q.id} className="bg-muted/40 rounded-lg border p-4" aria-labelledby={`q-${q.id}`}>
-                                <div className="flex items-start gap-3">
-                                    <span className="bg-secondary rounded px-2 py-0.5 text-xs font-semibold tabular-nums">{q.item_code}</span>
-                                    <p id={`q-${q.id}`} className="flex-1 text-sm whitespace-pre-line">
+                            <article
+                                key={q.id}
+                                className="bg-card border-l-primary mt-2 overflow-hidden rounded-xl border-2 border-l-[6px] shadow-sm"
+                                aria-labelledby={`q-${q.id}`}
+                            >
+                                <header className="bg-muted/50 flex items-center gap-3 border-b px-4 py-2.5">
+                                    <span className="bg-primary text-primary-foreground rounded-md px-2.5 py-1 text-sm font-bold tabular-nums">
+                                        {formatItemCode(q.item_code)}
+                                    </span>
+                                    <span className="text-muted-foreground truncate text-xs font-medium">{q.category}</span>
+                                    <span className="text-muted-foreground ml-auto shrink-0 text-xs font-medium tabular-nums">
+                                        max {formatScore(q.max_score)}
+                                    </span>
+                                </header>
+                                <div className="p-4">
+                                    <p id={`q-${q.id}`} className="text-sm whitespace-pre-line">
                                         {q.question_text}
                                     </p>
-                                    <span className="text-muted-foreground shrink-0 text-xs tabular-nums">max {formatScore(q.max_score)}</span>
+                                    <p className="text-muted-foreground mt-2 text-xs">
+                                        Score = sum of its sub-items:{' '}
+                                        <span className="text-foreground font-semibold tabular-nums">{formatScore(summary.itemScores[q.id])}</span>
+                                    </p>
                                 </div>
-                                <p className="text-muted-foreground mt-2 text-xs">
-                                    Score = sum of sub-items:{' '}
-                                    <span className="text-foreground font-semibold tabular-nums">{formatScore(summary.itemScores[q.id])}</span>
-                                </p>
                             </article>
                         ),
                     )}
                 </section>
+            </div>
+
+            {/* The total so far stays in view at the bottom while the scorer works down the checklist. */}
+            <div
+                className="bg-background/95 sticky bottom-0 z-10 flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-4 py-2.5 shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.15)] backdrop-blur"
+                aria-live="polite"
+                data-tour="score-total"
+            >
+                <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Total GAD score</span>
+                <span key={summary.total} className="animate-in fade-in text-2xl leading-none font-bold tabular-nums">
+                    {formatScore(summary.total)}
+                    <span className="text-muted-foreground text-sm font-normal"> / {formatScore(summary.maxTotal)}</span>
+                </span>
+                <RatingBadge rating={summary.scoredCount > 0 ? summary.rating.value : null} />
+                <span className="text-muted-foreground text-xs tabular-nums">
+                    {summary.scoredCount} / {summary.leafCount} criteria scored · GAD budget attribution {summary.attributionPercent}%
+                </span>
             </div>
 
             <Dialog open={submitOpen} onOpenChange={(open) => !submitting && setSubmitOpen(open)}>
@@ -775,14 +803,14 @@ function CriteriaOverview({ leaves, ai, scores }: { leaves: ScoringQuestion[]; a
                         <a
                             key={q.id}
                             href={`#criterion-${q.id}`}
-                            title={`Item ${q.item_code}`}
+                            title={`Item ${formatItemCode(q.item_code)}`}
                             className={cn(
                                 'inline-flex min-w-11 items-center justify-center gap-1 rounded border px-1.5 py-1 text-xs font-semibold tabular-nums',
                                 styles[s],
                             )}
                         >
                             {s === 'scoring' && <LoaderCircle className="size-3 animate-spin" />}
-                            {q.item_code}
+                            {formatItemCode(q.item_code)}
                         </a>
                     );
                 })}
@@ -837,86 +865,122 @@ function CriterionCard({
     const accepted = final !== null && aiScore !== null && !overridden;
     const hasChanges = final !== null || !!saved?.comment;
 
+    // Left edge by state, the same colours as the criteria overview: scored (green), changed from the AI's score
+    // (violet), AI score waiting for review (blue), not scored yet (plain).
+    const tone = overridden
+        ? 'border-l-violet-500'
+        : final !== null
+          ? 'border-l-emerald-500'
+          : aiScore !== null
+            ? 'border-l-blue-500'
+            : 'border-l-border';
+
     return (
         <article
             id={`criterion-${q.id}`}
-            className={cn('scroll-mt-32 rounded-lg border p-4', q.parent_code !== null && 'ml-6 border-dashed')}
+            className={cn(
+                'bg-card scroll-mt-32 overflow-hidden rounded-xl border-2 border-l-[6px] shadow-sm',
+                tone,
+                q.parent_code !== null && 'ml-4 sm:ml-8',
+            )}
             aria-labelledby={`q-${q.id}`}
         >
-            <div className="flex items-start gap-3">
-                <span className="bg-secondary rounded px-2 py-0.5 text-xs font-semibold tabular-nums">{q.item_code}</span>
-                <div className="min-w-0 flex-1">
-                    <span className="text-muted-foreground mb-1 inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium">
-                        {q.category}
-                    </span>
-                    <p id={`q-${q.id}`} className="border-primary/40 border-l-2 pl-2 text-sm whitespace-pre-line">
-                        {q.question_text}
-                    </p>
-                </div>
-                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">max {formatScore(q.max_score)}</span>
-            </div>
-
-            <AiResult item={item} canRerun={canScore && aiAvailable} onRerun={onRerun} onShowSection={onShowSection} maxScore={q.max_score} />
-
-            <div className="mt-3 grid gap-3">
-                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Final score for item ${q.item_code}`}>
-                    <span className="text-muted-foreground mr-1 text-xs font-medium">Final score</span>
-                    {q.allowed_scores.map((value) => {
-                        const selected = same(final, value);
-                        const suggested = same(aiScore, value);
-                        return (
-                            <Button
-                                key={value}
-                                type="button"
-                                size="sm"
-                                variant={selected ? 'default' : 'outline'}
-                                aria-pressed={selected}
-                                disabled={!canScore || busy}
-                                onClick={() => onScore(value)}
-                                title={suggested ? 'AI suggestion' : undefined}
-                                className={cn('min-w-14 tabular-nums', suggested && !selected && 'border-blue-400 dark:border-blue-600')}
-                            >
-                                {selected ? (
-                                    <Check className="size-3.5" />
-                                ) : (
-                                    suggested && <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
-                                )}
-                                {formatScore(value)}
-                            </Button>
-                        );
-                    })}
-                    {busy && <LoaderCircle className="text-muted-foreground size-4 animate-spin" aria-label="Saving" />}
-                    {accepted && <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Accepted</span>}
-                    {overridden && (
-                        <span className="text-xs font-medium text-violet-700 dark:text-violet-400">Overridden (AI: {formatScore(aiScore)})</span>
+            <header className="bg-muted/50 flex items-center gap-3 border-b px-4 py-2.5">
+                <span className="bg-primary text-primary-foreground rounded-md px-2.5 py-1 text-sm font-bold tabular-nums">
+                    {formatItemCode(q.item_code)}
+                </span>
+                <span className="text-muted-foreground truncate text-xs font-medium">
+                    {q.parent_code !== null ? `Part of item ${formatItemCode(q.parent_code)} · ` : ''}
+                    {q.category}
+                </span>
+                <span className="text-muted-foreground ml-auto shrink-0 text-xs font-medium tabular-nums">
+                    {final !== null ? (
+                        <span className="text-foreground font-semibold">
+                            {formatScore(final)} / {formatScore(q.max_score)}
+                        </span>
+                    ) : (
+                        <>max {formatScore(q.max_score)}</>
                     )}
-                </div>
+                </span>
+            </header>
 
-                {canScore && ((aiScore !== null && !accepted) || hasChanges) && (
-                    <div className="flex flex-wrap gap-2">
-                        {aiScore !== null && !accepted && (
-                            <Button size="sm" variant="secondary" onClick={onAccept} disabled={busy}>
-                                <Check className="size-4" /> Accept AI score ({formatScore(aiScore)})
-                            </Button>
-                        )}
-                        {hasChanges && (
-                            <Button size="sm" variant="ghost" onClick={onReset} disabled={busy} title="Discard your score and comment for this item">
-                                <RotateCcw className="size-4" /> Reset
-                            </Button>
+            <div className="p-4">
+                <p id={`q-${q.id}`} className="text-sm whitespace-pre-line">
+                    {q.question_text}
+                </p>
+
+                <AiResult item={item} canRerun={canScore && aiAvailable} onRerun={onRerun} onShowSection={onShowSection} maxScore={q.max_score} />
+
+                <div className="mt-3 grid gap-3">
+                    <div
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        aria-label={`Final score for item ${formatItemCode(q.item_code)}`}
+                    >
+                        <span className="text-muted-foreground mr-1 text-xs font-medium">Final score</span>
+                        {q.allowed_scores.map((value) => {
+                            const selected = same(final, value);
+                            const suggested = same(aiScore, value);
+                            return (
+                                <Button
+                                    key={value}
+                                    type="button"
+                                    size="sm"
+                                    variant={selected ? 'default' : 'outline'}
+                                    aria-pressed={selected}
+                                    disabled={!canScore || busy}
+                                    onClick={() => onScore(value)}
+                                    title={suggested ? 'AI suggestion' : undefined}
+                                    className={cn('min-w-14 tabular-nums', suggested && !selected && 'border-blue-400 dark:border-blue-600')}
+                                >
+                                    {selected ? (
+                                        <Check className="size-3.5" />
+                                    ) : (
+                                        suggested && <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
+                                    )}
+                                    {formatScore(value)}
+                                </Button>
+                            );
+                        })}
+                        {busy && <LoaderCircle className="text-muted-foreground size-4 animate-spin" aria-label="Saving" />}
+                        {accepted && <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Accepted</span>}
+                        {overridden && (
+                            <span className="text-xs font-medium text-violet-700 dark:text-violet-400">Overridden (AI: {formatScore(aiScore)})</span>
                         )}
                     </div>
-                )}
 
-                {error && <InputError message={error} />}
-                <Textarea
-                    aria-label={`Comment for item ${q.item_code}`}
-                    placeholder={canScore ? 'Your comment / recommendation (saved when you leave the field)' : 'No comment'}
-                    className="min-h-14"
-                    value={comment}
-                    disabled={!canScore}
-                    onChange={(e) => onCommentChange(e.target.value)}
-                    onBlur={onCommentBlur}
-                />
+                    {canScore && ((aiScore !== null && !accepted) || hasChanges) && (
+                        <div className="flex flex-wrap gap-2">
+                            {aiScore !== null && !accepted && (
+                                <Button size="sm" variant="secondary" onClick={onAccept} disabled={busy}>
+                                    <Check className="size-4" /> Accept AI score ({formatScore(aiScore)})
+                                </Button>
+                            )}
+                            {hasChanges && (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={onReset}
+                                    disabled={busy}
+                                    title="Discard your score and comment for this item"
+                                >
+                                    <RotateCcw className="size-4" /> Reset
+                                </Button>
+                            )}
+                        </div>
+                    )}
+
+                    {error && <InputError message={error} />}
+                    <Textarea
+                        aria-label={`Comment for item ${formatItemCode(q.item_code)}`}
+                        placeholder={canScore ? 'Your comment / recommendation (saved when you leave the field)' : 'No comment'}
+                        className="min-h-14"
+                        value={comment}
+                        disabled={!canScore}
+                        onChange={(e) => onCommentChange(e.target.value)}
+                        onBlur={onCommentBlur}
+                    />
+                </div>
             </div>
         </article>
     );

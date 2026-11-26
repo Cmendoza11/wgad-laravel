@@ -15,7 +15,7 @@ import { useApi } from '@/hooks/use-api';
 import { useForm } from '@/hooks/use-form';
 import AppLayout from '@/layouts/app-layout';
 import { api } from '@/lib/api';
-import { formatDate, formatScore } from '@/lib/gad';
+import { formatDate, formatItemCode, formatScore } from '@/lib/gad';
 import { cn } from '@/lib/utils';
 import { type Question } from '@/types';
 import { FileSpreadsheet, LoaderCircle, Pencil, Search } from 'lucide-react';
@@ -33,7 +33,7 @@ export default function Questions() {
 
     const visible = useMemo(() => {
         const term = search.trim().toLowerCase();
-        return term ? questions.filter((q) => q.item_code.includes(term) || q.question_text.toLowerCase().includes(term)) : questions;
+        return term ? questions.filter((q) => formatItemCode(q.item_code).includes(term) || q.question_text.toLowerCase().includes(term)) : questions;
     }, [questions, search]);
 
     const mainTotal = questions.filter((q) => q.is_active && !q.parent_code).reduce((s, q) => s + Number(q.max_score), 0);
@@ -47,7 +47,7 @@ export default function Questions() {
     const save = async () => {
         if (!editing) return;
         const ok = await confirm({
-            title: `Save checklist item ${editing.item_code}?`,
+            title: `Save checklist item ${formatItemCode(editing.item_code)}?`,
             description: 'Scorers see the new wording and maximum score on every proposal from now on. Scores already saved are kept.',
             confirmLabel: 'Save item',
         });
@@ -129,7 +129,7 @@ export default function Questions() {
                                     {visible.map((q) => (
                                         <tr key={q.id} className={cn('align-top', !q.is_active && 'opacity-50')}>
                                             <td className={cn('py-3 pr-4 font-semibold tabular-nums', q.parent_code && 'pl-4 font-normal')}>
-                                                {q.item_code}
+                                                {formatItemCode(q.item_code)}
                                             </td>
                                             <td className="max-w-xl py-3 pr-4 whitespace-pre-line">{q.question_text}</td>
                                             <td className="py-3 pr-4 text-right tabular-nums">{formatScore(q.max_score)}</td>
@@ -145,7 +145,7 @@ export default function Questions() {
                                                     variant="ghost"
                                                     size="icon"
                                                     onClick={() => openEdit(q)}
-                                                    aria-label={`Edit item ${q.item_code}`}
+                                                    aria-label={`Edit item ${formatItemCode(q.item_code)}`}
                                                 >
                                                     <Pencil className="size-4" />
                                                 </Button>
@@ -162,7 +162,7 @@ export default function Questions() {
             <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
                 <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle>Edit item {editing?.item_code}</DialogTitle>
+                        <DialogTitle>Edit item {editing ? formatItemCode(editing.item_code) : ''}</DialogTitle>
                         <DialogDescription>
                             Allowed scores are read from “(possible scores: …)” in the text, otherwise 0, half and the maximum.
                         </DialogDescription>

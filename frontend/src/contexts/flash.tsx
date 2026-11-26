@@ -1,3 +1,4 @@
+import { FLASH_ERROR_EVENT } from '@/lib/api-file-links';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
@@ -36,6 +37,13 @@ export function FlashProvider({ children }: { children: ReactNode }) {
     }, []);
     const error = useCallback((message: string) => setFlash({ type: 'error', message, path: null }), []);
     const dismiss = useCallback(() => setFlash(null), []);
+
+    // Errors from outside React (a failed file download, see lib/api-file-links.ts).
+    useEffect(() => {
+        const onError = (event: Event) => error(String((event as CustomEvent).detail));
+        window.addEventListener(FLASH_ERROR_EVENT, onError);
+        return () => window.removeEventListener(FLASH_ERROR_EVENT, onError);
+    }, [error]);
 
     return <FlashContext.Provider value={{ flash, success, error, dismiss }}>{children}</FlashContext.Provider>;
 }

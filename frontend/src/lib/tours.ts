@@ -119,12 +119,12 @@ export const TOURS: Record<TourId, Tour> = {
         home: '/scoring/proposals',
         steps: [
             {
-                target: 'ol[aria-label="Review stages"]',
+                target: '[role="tablist"][aria-label="Review stages"]',
                 title: 'Review stages',
-                body: 'Pending, accepted, now scoring, scored, finished and rejected. Click a stage to jump to its proposals.',
+                body: 'Pending, accepted, now scoring, scored, finished and rejected. Click a status card to list its proposals.',
             },
             {
-                target: '#stage-pending',
+                target: '#stage-panel',
                 title: 'Accept or reject',
                 body: 'Open a pending proposal with Review, read it, then accept it for scoring or reject it with one of the ready-made reasons.',
             },
@@ -146,6 +146,11 @@ export const TOURS: Record<TourId, Tour> = {
                 target: '[data-tour="score-summary"]',
                 title: 'Running score',
                 body: 'The total out of 20, the items scored and the HGDG rating so far. It updates as you score.',
+            },
+            {
+                target: '[data-tour="score-total"]',
+                title: 'Total at the bottom',
+                body: 'The total GAD score, rating and budget attribution also stay at the bottom of the page while you work down the checklist.',
             },
             {
                 target: 'section[aria-label="Proposal document"]',
